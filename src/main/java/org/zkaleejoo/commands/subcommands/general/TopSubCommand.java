@@ -48,19 +48,19 @@ public class TopSubCommand extends SubCommand {
     private void sendConsoleTop(CommandSender sender, TopSortType sortType) {
         List<Clan> top = plugin.getClanManager().getTopClans(sortType);
         String typeLabel = sortType.name();
-        sender.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(sender, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                         .getMessage("top-header", "&6&lTop Clans &7({sort})")
                         .replace("{sort}", typeLabel)));
         if (top.isEmpty()) {
-            sender.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(sender, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getMessage("top-empty", "&7No clans registered yet.")));
             return;
         }
         int limit = Math.min(10, top.size());
         for (int i = 0; i < limit; i++) {
             Clan c = top.get(i);
-            sender.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(sender, MessageUtils.toComponent(
                     "&e#" + (i + 1) + " &f" + c.getName() + " &7[" + c.getTag() + "] &8- &7KDR: &a"
                             + c.getFormattedKDR()
                             + " &7| Kills: &c" + c.getKills() + " &7| Deaths: &4" + c.getDeaths()

@@ -1,0 +1,1132 @@
+{
+  "date": "2026-12-12",
+  "jar": "target/MaxClans-1.0.0.jar",
+  "sha256": "2f369567bd1b323c729c3bd813f3b0be7edfaae347408ef08c54e1eefb0b6f10",
+  "bytes": 1400717,
+  "lifecycle": [
+    {
+      "platform": "paper",
+      "version": "1.21",
+      "build": 130,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 33.717,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21",
+      "build": "2284",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 32.739,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.1",
+      "build": "4344-Spigot-a759b62-19bf846",
+      "java": 21,
+      "test": "release",
+      "seconds": 27.734,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.1",
+      "build": 133,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 31.762,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.1",
+      "build": "2329",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 30.76,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.3",
+      "build": "4398-Spigot-60c9969-561ceb9",
+      "java": 21,
+      "test": "release",
+      "seconds": 24.929,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.3",
+      "build": 83,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 31.47,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.3",
+      "build": "2358",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 31.78,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.4",
+      "build": "4458-Spigot-73860e0-fb3f2b6",
+      "java": 21,
+      "test": "release",
+      "seconds": 62.839,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.4",
+      "build": 232,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 37.13,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.4",
+      "build": "2416",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 32.967,
+      "casePassed": true
+    },
+    {
+      "platform": "folia",
+      "version": "1.21.4",
+      "build": 6,
+      "channel": "ALPHA",
+      "java": 21,
+      "test": "release",
+      "seconds": 28.198,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.5",
+      "build": "4504-Spigot-270012a-dacd062",
+      "java": 21,
+      "test": "release",
+      "seconds": 48.463,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.5",
+      "build": 114,
+      "channel": "ALPHA",
+      "java": 21,
+      "test": "release",
+      "seconds": 37.544,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.5",
+      "build": "2450",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 33.635,
+      "casePassed": true
+    },
+    {
+      "platform": "folia",
+      "version": "1.21.5",
+      "build": 12,
+      "channel": "ALPHA",
+      "java": 21,
+      "test": "release",
+      "seconds": 33.893,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.6",
+      "build": "4518-Spigot-d5ca3f8-98f7fa2",
+      "java": 21,
+      "test": "release",
+      "seconds": 30.236,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.6",
+      "build": 48,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 39.419,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.6",
+      "build": "2465",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 37.639,
+      "casePassed": true
+    },
+    {
+      "platform": "folia",
+      "version": "1.21.6",
+      "build": 6,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 35.292,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.7",
+      "build": 32,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 40.892,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.7",
+      "build": "2477",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 40.157,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.8",
+      "build": "4534-Spigot-7c52c66-65f1f11",
+      "java": 21,
+      "test": "release",
+      "seconds": 37.063,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.8",
+      "build": 60,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 41.927,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.8",
+      "build": "2497",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 39.902,
+      "casePassed": true
+    },
+    {
+      "platform": "folia",
+      "version": "1.21.8",
+      "build": 6,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 34.165,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.9",
+      "build": 59,
+      "channel": "ALPHA",
+      "java": 21,
+      "test": "release",
+      "seconds": 30.142,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.9",
+      "build": "2505",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 38.648,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.10",
+      "build": "4570-Spigot-6e369ba-5c73aaf",
+      "java": 21,
+      "test": "release",
+      "seconds": 29.715,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.10",
+      "build": 130,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 29.608,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.10",
+      "build": "2535",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 27.068,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.11",
+      "build": "4598-Spigot-56165ca-d74c5d8",
+      "java": 21,
+      "test": "release",
+      "seconds": 26.219,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.11",
+      "build": 132,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 34.93,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.11",
+      "build": "2568",
+      "channel": "published",
+      "java": 21,
+      "test": "release",
+      "seconds": 39.397,
+      "casePassed": true
+    },
+    {
+      "platform": "folia",
+      "version": "1.21.11",
+      "build": 14,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release",
+      "seconds": 31.426,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "26.1.1",
+      "build": 29,
+      "channel": "ALPHA",
+      "java": 25,
+      "test": "release",
+      "seconds": 28.294,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "26.1.2",
+      "build": "4632-Spigot-566f972-690a402",
+      "java": 25,
+      "test": "release",
+      "seconds": 49.627,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "26.1.2",
+      "build": 74,
+      "channel": "STABLE",
+      "java": 25,
+      "test": "release",
+      "seconds": 29.144,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "26.1.2",
+      "build": "2592",
+      "channel": "published",
+      "java": 25,
+      "test": "release",
+      "seconds": 27.736,
+      "casePassed": true
+    },
+    {
+      "platform": "folia",
+      "version": "26.1.2",
+      "build": 8,
+      "channel": "STABLE",
+      "java": 25,
+      "test": "release",
+      "seconds": 19.707,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "26.2",
+      "build": "4648-Spigot-8db49a2-96ae8cd",
+      "java": 25,
+      "test": "release",
+      "seconds": 48.279,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "26.2",
+      "build": 135,
+      "channel": "STABLE",
+      "java": 25,
+      "test": "release",
+      "seconds": 27.76,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "26.2",
+      "build": "2633",
+      "channel": "published",
+      "java": 25,
+      "test": "release",
+      "seconds": 20.344,
+      "casePassed": true
+    },
+    {
+      "platform": "folia",
+      "version": "26.2",
+      "build": 7,
+      "channel": "BETA",
+      "java": 25,
+      "test": "release",
+      "seconds": 17.338,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "26.3",
+      "build": "4666-Spigot-bed90fc-ffc5805",
+      "java": 25,
+      "test": "release",
+      "seconds": 20.479,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "26.3",
+      "build": 273,
+      "channel": "STABLE",
+      "java": 25,
+      "test": "release",
+      "seconds": 29.342,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "26.3",
+      "build": "2662",
+      "channel": "published",
+      "java": 25,
+      "test": "release",
+      "seconds": 25.614,
+      "casePassed": true
+    },
+    {
+      "platform": "folia",
+      "version": "26.3",
+      "build": 30,
+      "channel": "STABLE",
+      "java": 25,
+      "test": "release",
+      "seconds": 18.022,
+      "casePassed": true
+    },
+    {
+      "platform": "spigot",
+      "version": "26.4",
+      "build": "4672-Spigot-5ec138d-98dbd90",
+      "java": 25,
+      "test": "release",
+      "seconds": 18.328,
+      "casePassed": true
+    },
+    {
+      "platform": "paper",
+      "version": "26.4",
+      "build": 60,
+      "channel": "ALPHA",
+      "java": 25,
+      "test": "release",
+      "seconds": 28.658,
+      "casePassed": true
+    },
+    {
+      "platform": "purpur",
+      "version": "26.4",
+      "build": "2663",
+      "channel": "published",
+      "java": 25,
+      "test": "release",
+      "seconds": 29.256,
+      "casePassed": true
+    }
+  ],
+  "playerScenarios": [
+    {
+      "platform": "paper",
+      "version": "1.21.11",
+      "build": 132,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release-play",
+      "seconds": 60.945,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "Vault bank +10 -3",
+        "PAPI name and level",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.11",
+      "build": 132,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release-restart",
+      "seconds": 40.255,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "bank 7 after restart",
+        "empty chest and exactly 3 held"
+      ]
+    },
+    {
+      "platform": "folia",
+      "version": "1.21.8",
+      "build": 6,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "repeat-play",
+      "seconds": 59.849,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "players separated by >1900 blocks",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "folia",
+      "version": "1.21.8",
+      "build": 6,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "repeat-restart",
+      "seconds": 36.462,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "empty chest and exactly 3 held"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.1",
+      "build": 133,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release-play",
+      "seconds": 49.041,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.1",
+      "build": 133,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "release-restart",
+      "seconds": 28.41,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "empty chest and exactly 3 held"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "26.1.2",
+      "build": 74,
+      "channel": "STABLE",
+      "java": 25,
+      "test": "release-play",
+      "seconds": 49.615,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "26.1.2",
+      "build": 74,
+      "channel": "STABLE",
+      "java": 25,
+      "test": "release-restart",
+      "seconds": 29.869,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "empty chest and exactly 3 held"
+      ]
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.8",
+      "build": "2497",
+      "channel": "published",
+      "java": 21,
+      "test": "release-play",
+      "seconds": 59.447,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "purpur",
+      "version": "1.21.8",
+      "build": "2497",
+      "channel": "published",
+      "java": 21,
+      "test": "release-restart",
+      "seconds": 39.644,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "empty chest and exactly 3 held"
+      ]
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.1",
+      "build": "4344-Spigot-a759b62-19bf846",
+      "java": 21,
+      "test": "release-play",
+      "seconds": 42.203,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "spigot",
+      "version": "1.21.1",
+      "build": "4344-Spigot-a759b62-19bf846",
+      "java": 21,
+      "test": "release-restart",
+      "seconds": 20.628,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "empty chest and exactly 3 held"
+      ]
+    },
+    {
+      "platform": "folia",
+      "version": "26.3",
+      "build": 30,
+      "channel": "STABLE",
+      "java": 25,
+      "test": "via-play",
+      "seconds": 44.376,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "players separated by >1900 blocks",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "folia",
+      "version": "26.3",
+      "build": 30,
+      "channel": "STABLE",
+      "java": 25,
+      "test": "via-restart",
+      "seconds": 27.113,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "empty chest and exactly 3 held"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "26.4",
+      "build": 60,
+      "channel": "ALPHA",
+      "java": 25,
+      "test": "last-restart",
+      "seconds": 26.719,
+      "casePassed": true,
+      "checks": [
+        "after second restart chest empty and exactly 3 diamonds held",
+        "reopen empty chest"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "26.4",
+      "build": 60,
+      "channel": "ALPHA",
+      "java": 25,
+      "test": "via-play",
+      "seconds": 49.024,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "purpur",
+      "version": "26.4",
+      "build": "2663",
+      "channel": "published",
+      "java": 25,
+      "test": "last-restart",
+      "seconds": 24.964,
+      "casePassed": true,
+      "checks": [
+        "after second restart chest empty and exactly 3 diamonds held",
+        "reopen empty chest"
+      ]
+    },
+    {
+      "platform": "purpur",
+      "version": "26.4",
+      "build": "2663",
+      "channel": "published",
+      "java": 25,
+      "test": "repeat-play",
+      "seconds": 64.137,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "spigot",
+      "version": "26.4",
+      "build": "4672-Spigot-5ec138d-98dbd90",
+      "java": 25,
+      "test": "repeat-play",
+      "seconds": 41.769,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "spigot",
+      "version": "26.4",
+      "build": "4672-Spigot-5ec138d-98dbd90",
+      "java": 25,
+      "test": "repeat-restart",
+      "seconds": 24.735,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "empty chest and exactly 3 held"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.1",
+      "build": 133,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "recovery",
+      "seconds": 35.251,
+      "casePassed": true,
+      "checks": [
+        "clan, level and home present after abrupt process loss",
+        "chest retained 3 diamonds after crash"
+      ]
+    },
+    {
+      "platform": "folia",
+      "version": "1.21.8",
+      "build": 6,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "many",
+      "seconds": 77.514,
+      "casePassed": true,
+      "checks": [
+        "10 concurrent clients",
+        "4 applicants at distant positions",
+        "9 accepts for 7 seats, responses within 96 ms",
+        "duplicate name blocked",
+        "level locks",
+        "live chest revocation"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "1.21.11",
+      "build": 132,
+      "channel": "STABLE",
+      "java": 21,
+      "test": "many",
+      "seconds": 52.204,
+      "casePassed": true,
+      "checks": [
+        "10 concurrent clients",
+        "9 accepts for 7 seats, responses within 96 ms",
+        "duplicate name blocked",
+        "level locks",
+        "live chest revocation"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "26.4",
+      "build": 65,
+      "channel": "ALPHA",
+      "java": 25,
+      "test": "last-play",
+      "seconds": 44.705,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "paper",
+      "version": "26.4",
+      "build": 65,
+      "channel": "ALPHA",
+      "java": 25,
+      "test": "last-restart",
+      "seconds": 19.848,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "empty chest and exactly 3 held"
+      ]
+    },
+    {
+      "platform": "purpur",
+      "version": "26.4",
+      "build": "2665",
+      "channel": "published",
+      "java": 25,
+      "test": "last-play",
+      "seconds": 42.49,
+      "casePassed": true,
+      "checks": [
+        "3 clients connected",
+        "creation/invite/accept",
+        "member permissions",
+        "role changes",
+        "tag, gradient decoration, flag",
+        "chat alias",
+        "sethome/home/cooldown",
+        "alliance",
+        "absent economy blocks payments",
+        "shift-click, number key, navigation and inventory",
+        "main/info/top GUI",
+        "shared chest save/reopen with 3 items",
+        "revoked chest membership",
+        "request, deny, accept, leave",
+        "deny invitation",
+        "disband GUI"
+      ]
+    },
+    {
+      "platform": "purpur",
+      "version": "26.4",
+      "build": "2665",
+      "channel": "published",
+      "java": 25,
+      "test": "last-restart",
+      "seconds": 18.696,
+      "casePassed": true,
+      "checks": [
+        "3 diamonds persisted on restart",
+        "empty chest and exactly 3 held"
+      ]
+    }
+  ],
+  "injection": [
+    {
+      "test": "abrupt JVM termination",
+      "version": "paper-1.21.1",
+      "expected": "abnormal exit",
+      "regularShutdown": false,
+      "restored": true,
+      "checks": [
+        "invalid YAML preserved, active menu still works",
+        "custom model 42, invalid slot, custom menu preserved",
+        "data written and chest reopened, forced test JVM termination"
+      ]
+    },
+    {
+      "test": "unavailable MySQL",
+      "version": "paper-1.21.1",
+      "expected": "disabled without fallback",
+      "casePassed": true
+    }
+  ],
+  "failedAttempts": [
+    {
+      "platform": "folia",
+      "version": "1.21.8",
+      "build": 6,
+      "stage": "release-play",
+      "reason": "warmup cancelled after damage"
+    },
+    {
+      "platform": "paper",
+      "version": "26.4",
+      "build": 60,
+      "stage": "release-play",
+      "reason": "initial translated client disconnected"
+    },
+    {
+      "platform": "paper",
+      "version": "26.4",
+      "build": 60,
+      "stage": "repeat-play",
+      "reason": "translated client disconnected"
+    },
+    {
+      "platform": "folia",
+      "version": "26.3",
+      "build": 30,
+      "stage": "release-play",
+      "reason": "initial translated client disconnected"
+    },
+    {
+      "platform": "folia",
+      "version": "26.3",
+      "build": 30,
+      "stage": "repeat-play",
+      "reason": "translated client disconnected"
+    },
+    {
+      "platform": "paper",
+      "version": "26.4",
+      "build": 60,
+      "stage": "via-restart",
+      "reason": "second chest open timed out"
+    },
+    {
+      "platform": "purpur",
+      "version": "26.4",
+      "build": "2663",
+      "stage": "repeat-restart",
+      "reason": "second chest open timed out"
+    }
+  ]
+}

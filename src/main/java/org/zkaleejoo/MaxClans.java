@@ -30,17 +30,18 @@ public class MaxClans extends JavaPlugin {
     private static final int BSTATS_PLUGIN_ID = 33651;
     private static final long UPDATE_CHECK_INTERVAL_TICKS = 20L * 60L * 60L * 5L;
 
-    private MainConfigManager mainConfigManager;
+    private volatile MainConfigManager mainConfigManager;
     private PlaceholderManager placeholderManager;
+    private org.zkaleejoo.managers.PlayerStatistics statistics;
     private DatabaseManager databaseManager;
     private ClanStorage clanStorage;
     private ClanManager clanManager;
     private ClanTeleportManager clanTeleportManager;
-    private ClanLevelManager clanLevelManager;
+    private volatile ClanLevelManager clanLevelManager;
     private ClanChestManager clanChestManager;
     private ClanQuestManager clanQuestManager;
     private MenuBuilder menuBuilder;
-    private String latestVersion;
+    private volatile String latestVersion;
     private Metrics metrics;
     private WrappedTask updateCheckTask;
     private WrappedTask baseEffectTask;
@@ -48,20 +49,42 @@ public class MaxClans extends JavaPlugin {
     @Override
     public void onEnable() {
         mainConfigManager = new MainConfigManager(this);
+        statistics = new org.zkaleejoo.managers.PlayerStatistics(this);
         placeholderManager = new PlaceholderManager(this);
         placeholderManager.loadConfig(mainConfigManager.getConfigFile());
-        syncMetricsState();
-
         databaseManager = new DatabaseManager(this);
-        databaseManager.initialize();
-
         clanStorage = new ClanStorage(this, databaseManager);
+        clanManager = new ClanManager(this, clanStorage);
+        for (String name : java.util.List.of("maxclans", "clanchat")) {
+            PluginCommand command = java.util.Objects.requireNonNull(getCommand(name));
+            command.setExecutor((sender, cmd, alias, args) -> {
+                MessageUtils.sendMessage(sender, mainConfigManager.getMessage("storage-loading", "&eLoading clans, please try again."));
+                return true;
+            });
+            command.setTabCompleter((sender, cmd, alias, args) -> java.util.List.of());
+        }
+
+        clanStorage.initialize().whenComplete((loaded, failure) -> {
+            if (!isEnabled()) return;
+            FoliaCompat.runGlobal(this, () -> {
+                if (!isEnabled()) return;
+                try {
+                    if (failure != null) throw new IllegalStateException("Could not initialize clan storage", failure);
+                    clanManager.loadClans(loaded);
+                    activate();
+                } catch (RuntimeException | LinkageError error) {
+                    getLogger().log(java.util.logging.Level.SEVERE, "MaxClans startup failed. Check database and configuration.", error);
+                    getServer().getPluginManager().disablePlugin(this);
+                }
+            });
+        });
+    }
+
+    private void activate() {
+        syncMetricsState();
         clanLevelManager = new ClanLevelManager(this);
         clanChestManager = new ClanChestManager(this);
         clanQuestManager = new ClanQuestManager(this);
-
-        clanManager = new ClanManager(this, clanStorage);
-        clanManager.loadClans();
 
         clanTeleportManager = new ClanTeleportManager(this);
 
@@ -92,27 +115,24 @@ public class MaxClans extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new org.zkaleejoo.listeners.ClanTeleportListener(this), this);
         getServer().getPluginManager().registerEvents(new org.zkaleejoo.listeners.ClanExpListener(this), this);
 
-        FoliaCompat.runGlobalTimer(this, new org.zkaleejoo.gui.MenuUpdateTask(this), 1L, 1L);
         baseEffectTask = FoliaCompat.runGlobalTimer(this, new org.zkaleejoo.tasks.ClanBaseEffectTask(this), 60L, 60L);
 
-        if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
-            new org.zkaleejoo.hooks.PlaceholderAPIHook(this).register();
-        }
+        getServer().getPluginManager().registerEvents(new org.zkaleejoo.hooks.PlaceholderIntegration(this), this);
 
         startUpdateChecks();
 
-        Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent("&9&lMaxClans &8» &fPlugin Enabled!"));
-        Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent("&9&lMaxClans &8» &fPlugin Enabled!"));
+        MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent(
                 "&9&lMaxClans &8» &9  __  __              _____ _                 "));
-        Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent(
                 "&9&lMaxClans &8» &9 |  \\/  |            / ____| |                "));
-        Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent(
                 "&9&lMaxClans &8» &9 | \\  / | __ ___  __| |    | | __ _ _ __  ___ "));
-        Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent(
                 "&9&lMaxClans &8» &9 | |\\/| |/ _` \\ \\/ /| |    | |/ _` | '_ \\/ __|"));
-        Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent(
                 "&9&lMaxClans &8» &9 | |  | | (_| |>  < | |____| | (_| | | | \\__ \\"));
-        Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent(
                 "&9&lMaxClans &8» &9 |_|  |_|\\__,_/_/\\_\\ \\_____|_|\\__,_|_| |_|___/"));
     }
 
@@ -121,15 +141,15 @@ public class MaxClans extends JavaPlugin {
             return;
 
         new UpdateChecker(this).getVersion(version -> {
-            if (this.getPluginMeta().getVersion().equalsIgnoreCase(version)) {
+            if (this.getDescription().getVersion().equalsIgnoreCase(version)) {
                 this.latestVersion = null;
-                Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent(
                         "&5&lMaxClans &8» &fA check for updates was performed and nothing was found."));
             } else {
                 this.latestVersion = version;
-                Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent(
                         "&9&lMaxClans &8» &f&lNEW VERSION: &7" + version));
-                Bukkit.getConsoleSender().sendMessage(
+                MessageUtils.send(Bukkit.getConsoleSender(),
                         MessageUtils.toComponent(
                                 "&9&lMaxClans &8» &fDownload it now at the following link: &7https://modrinth.com/plugin/maxclans"));
             }
@@ -191,7 +211,6 @@ public class MaxClans extends JavaPlugin {
         }
 
         if (clanStorage != null) {
-            clanStorage.flushAndAwait(3000L);
             clanStorage.close();
         }
 
@@ -204,12 +223,14 @@ public class MaxClans extends JavaPlugin {
             databaseManager.close();
         }
 
-        Bukkit.getConsoleSender().sendMessage(MessageUtils.toComponent("&9&lMaxClans &8» &cPlugin Disabled!"));
+        MessageUtils.send(Bukkit.getConsoleSender(), MessageUtils.toComponent("&9&lMaxClans &8» &cPlugin Disabled!"));
     }
 
     public MainConfigManager getMainConfigManager() {
         return mainConfigManager;
     }
+
+    public org.zkaleejoo.managers.PlayerStatistics getStatistics() { return statistics; }
 
     public PlaceholderManager getPlaceholderManager() {
         return placeholderManager;
@@ -247,18 +268,38 @@ public class MaxClans extends JavaPlugin {
         return databaseManager;
     }
 
-    public void reloadPluginState() {
-        mainConfigManager.reloadConfig();
-        if (placeholderManager != null) {
-            placeholderManager.loadConfig(mainConfigManager.getConfigFile());
+    private final java.util.concurrent.atomic.AtomicBoolean reloading = new java.util.concurrent.atomic.AtomicBoolean();
+
+    public java.util.concurrent.CompletableFuture<Void> reloadPluginState() {
+        var result = new java.util.concurrent.CompletableFuture<Void>();
+        if (!reloading.compareAndSet(false, true)) {
+            result.completeExceptionally(new IllegalStateException("A reload is already running"));
+            return result;
         }
-        if (clanLevelManager != null) {
-            clanLevelManager.loadConfig();
-        }
-        if (clanQuestManager != null) {
-            clanQuestManager.loadConfig();
-        }
-        syncMetricsState();
-        startUpdateChecks();
+        FoliaCompat.runAsync(this, () -> {
+            try {
+                MainConfigManager next = new MainConfigManager(this);
+                if (!isEnabled()) throw new IllegalStateException("Plugin was disabled");
+                FoliaCompat.runGlobal(this, () -> {
+                    try {
+                        mainConfigManager = next;
+                        placeholderManager.loadConfig(next.getConfigFile());
+                        clanLevelManager = new ClanLevelManager(this);
+                        clanQuestManager.loadConfig();
+                        syncMetricsState();
+                        startUpdateChecks();
+                        result.complete(null);
+                    } catch (RuntimeException failure) {
+                        result.completeExceptionally(failure);
+                    } finally {
+                        reloading.set(false);
+                    }
+                });
+            } catch (RuntimeException failure) {
+                reloading.set(false);
+                result.completeExceptionally(failure);
+            }
+        });
+        return result;
     }
 }

@@ -89,8 +89,13 @@ public final class FoliaCompat {
     }
 
     public static void runForEntity(Plugin plugin, Entity entity, Runnable runnable) {
+        runForEntity(plugin, entity, runnable, null);
+    }
+
+    public static void runForEntity(Plugin plugin, Entity entity, Runnable runnable, Runnable retired) {
         if (IS_FOLIA) {
-            entity.getScheduler().run(plugin, task -> runnable.run(), null);
+            var scheduled = entity.getScheduler().run(plugin, task -> runnable.run(), retired);
+            if (scheduled == null && retired != null) retired.run();
         } else {
             Bukkit.getScheduler().runTask(plugin, runnable);
         }
@@ -125,11 +130,23 @@ public final class FoliaCompat {
         }
     }
 
-    public static void teleport(Entity entity, Location location) {
-        if (IS_FOLIA) {
-            entity.teleportAsync(location);
-        } else {
-            entity.teleport(location);
+    private static final boolean PAPER = hasAsyncTeleport();
+
+    private static boolean hasAsyncTeleport() {
+        try {
+            Entity.class.getMethod("teleportAsync", Location.class);
+            return true;
+        } catch (NoSuchMethodException absent) {
+            return false;
         }
+    }
+
+    public static boolean owns(Entity entity) {
+        return IS_FOLIA ? Bukkit.isOwnedByCurrentRegion(entity) : Bukkit.isPrimaryThread();
+    }
+
+    public static java.util.concurrent.CompletableFuture<Boolean> teleport(Entity entity, Location location) {
+        return PAPER ? entity.teleportAsync(location)
+                : java.util.concurrent.CompletableFuture.completedFuture(entity.teleport(location));
     }
 }

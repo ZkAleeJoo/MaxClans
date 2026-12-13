@@ -43,7 +43,7 @@ public class HomesSubCommand extends SubCommand {
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
 
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("not-in-clan", "&cYou are not in a clan.")));
             SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
@@ -58,12 +58,12 @@ public class HomesSubCommand extends SubCommand {
                 .replace("{current}", String.valueOf(currentHomes))
                 .replace("{max}", String.valueOf(maxHomes));
 
-        player.sendMessage(MessageUtils.toComponent(header));
+        MessageUtils.send(player, MessageUtils.toComponent(header));
 
         if (currentHomes == 0) {
             String emptyMsg = plugin.getMainConfigManager().getMessage("homes-list-empty",
                     "&7No homes set. Use &e/clan sethome [name] &7to set your first base!");
-            player.sendMessage(MessageUtils.toComponent(emptyMsg));
+            MessageUtils.send(player, MessageUtils.toComponent(emptyMsg));
             return;
         }
 
@@ -98,7 +98,7 @@ public class HomesSubCommand extends SubCommand {
                 line = line.append(Component.space()).append(delBtn);
             }
 
-            player.sendMessage(line);
+            MessageUtils.send(player, line);
         }
 
         SoundUtils.playSound(player, "UI_BUTTON_CLICK", 0.8f, 1.2f);

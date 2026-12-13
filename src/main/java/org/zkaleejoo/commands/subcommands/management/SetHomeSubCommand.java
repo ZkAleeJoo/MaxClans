@@ -41,10 +41,15 @@ public class SetHomeSubCommand extends SubCommand {
 
     @Override
     public void execute(CommandSender sender, String[] args) {
-        Player player = (Player) sender;
+        synchronized (plugin.getClanManager()) {
+            changeHome((Player) sender, args);
+        }
+    }
+
+    private void changeHome(Player player, String[] args) {
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("not-in-clan", "&cYou are not in a clan.")));
             SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
@@ -53,7 +58,7 @@ public class SetHomeSubCommand extends SubCommand {
 
         ClanPlayer cp = clan.getMember(player.getUniqueId());
         if (cp == null || !cp.hasRoleAtLeast(ClanRole.MODERATOR)) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("home-no-permission",
                                     "&cOnly clan leaders and moderators can set clan homes.")));
@@ -64,7 +69,7 @@ public class SetHomeSubCommand extends SubCommand {
         String homeName = (args.length >= 2) ? args[1].trim() : "default";
 
         if (!HOME_NAME_PATTERN.matcher(homeName).matches()) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("home-invalid-name",
                                     "&cClan home name can only contain letters, numbers, hyphens and underscores (1-16 chars).")));
@@ -76,7 +81,7 @@ public class SetHomeSubCommand extends SubCommand {
         boolean alreadyExists = clan.hasHome(homeName);
 
         if (!alreadyExists && clan.getHomeCount() >= maxHomes) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("home-limit-reached",
                                     "&cYour clan has reached the maximum limit of homes ({current}/{max}). Level up your clan to unlock more!")
@@ -90,7 +95,7 @@ public class SetHomeSubCommand extends SubCommand {
         clan.setHome(home);
         plugin.getClanStorage().saveHome(clan.getName(), home);
 
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() +
                         plugin.getMainConfigManager().getMessage("home-set-success",
                                 "&aClan home '&f{home}&a' has been set to your current location.")
@@ -107,7 +112,7 @@ public class SetHomeSubCommand extends SubCommand {
                 continue;
             Player member = Bukkit.getPlayer(memberUuid);
             if (member != null && member.isOnline()) {
-                member.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(member, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() + broadcastMsg));
             }
         }

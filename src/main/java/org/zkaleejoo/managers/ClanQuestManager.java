@@ -198,9 +198,9 @@ public class ClanQuestManager {
         for (UUID uuid : clan.getMembers().keySet()) {
             Player p = Bukkit.getPlayer(uuid);
             if (p != null && p.isOnline()) {
-                p.sendMessage(MessageUtils.toComponent(header));
-                p.sendMessage(MessageUtils.toComponent(prefix + msg));
-                p.sendMessage(MessageUtils.toComponent(footer));
+                MessageUtils.send(p, MessageUtils.toComponent(header));
+                MessageUtils.send(p, MessageUtils.toComponent(prefix + msg));
+                MessageUtils.send(p, MessageUtils.toComponent(footer));
                 SoundUtils.playSound(p, "UI_TOAST_CHALLENGE_COMPLETE", 1.0f, 1.2f);
             }
         }

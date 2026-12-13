@@ -26,7 +26,7 @@ public class RequestSubCommand extends SubCommand {
         Player player = (Player) sender;
 
         if (args.length < 2) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("usage-request", "&cUsage: /clan request <clan>")));
             return;
@@ -35,7 +35,7 @@ public class RequestSubCommand extends SubCommand {
         String clanName = args[1];
         Clan targetClan = plugin.getClanManager().getClanByName(clanName);
         if (targetClan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("clan-not-exists", "&cThat clan no longer exists.")));
             return;

@@ -23,7 +23,7 @@ public class ChestSubCommand extends SubCommand {
         Player player = (Player) sender;
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;

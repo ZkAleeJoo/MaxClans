@@ -3,49 +3,58 @@
   <p>
     <img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version">
     <img src="https://img.shields.io/badge/Java-21+-red" alt="Java">
-    <img src="https://img.shields.io/badge/Paper--Folia-1.21--26.1.2+-green" alt="Paper-Folia">
+    <img src="https://img.shields.io/badge/Minecraft-1.21--26.4-blue" alt="Minecraft target range">
     <img src="https://img.shields.io/badge/Adventure-MiniMessage-brightgreen" alt="MiniMessage">
     <img src="https://img.shields.io/badge/Languages-EN_|_ES-blue" alt="Languages">
   </p>
 </div>
 
-Welcome to the **MaxClans** Official Wiki! Here you will find all the information you need to configure and use the plugin on your Minecraft server.
+MaxClans by ZkAleeJoo targets Minecraft Java Edition 1.21 through 26.4. See the [tested server builds and limitations](AUDIT.md) before upgrading. A passing startup check covers only the operations listed there.
+
+## Build and install
+
+1. Build with Maven and JDK 21 using `mvn -B -ntp clean verify`. The project uses Java 21 bytecode. Check `mvn -version` if your IDE uses a different JDK.
+2. Stop the server. Back up the plugin folder, SQL database, player data and inventories together. Test the upgrade on an isolated copy first. Keep the previous JAR and matching backups for rollback.
+3. Copy `target/MaxClans-1.0.0.jar` to `plugins/`. Keep only one copy. Install compatible PlaceholderAPI and Vault plugins if needed. Vault also requires a registered economy provider. LuckPerms can manage Bukkit permissions without a dedicated hook.
+4. Run Minecraft 1.21–1.21.11 with Java 21 and 26.x with Java 25. Use the JVM required by your specific server build. Wait for the MaxClans **Plugin Enabled!** message after the asynchronous database load. Check `/clan help`, `/clan`, permissions and persisted data.
+5. Configure `plugins/MaxClans/`. Use `/clan reload` for menu, message and gameplay settings. Restart to change storage, drivers or plugin versions. Do not hot-unload plugins while players are using chests or banks.
 
 ## Table of Contents
-1. [Features](#-features)
-2. [Commands & Permissions](#-commands--permissions)
-3. [Clan Flags & Privileges](#-clan-flags--privileges)
-4. [Clan KDR & Global Statistics](#-clan-kdr--global-statistics)
-5. [Leaderboard & Top Clans (/clan top)](#-leaderboard--top-clans-clan-top)
-6. [Placeholders](#-placeholders)
-7. [Color & Text Formatting Guide (MiniMessage & Legacy)](#-color--text-formatting-guide-minimessage--legacy)
-8. [Menus Guide](#-menus-guide)
-9. [Performance & Rate Limits Guide](#-performance--rate-limits-guide)
-10. [Database Configuration](#-database-configuration)
-11. [Future Updates](#-future-updates)
+1. [Features](#features)
+2. [Commands & Permissions](#commands--permissions)
+3. [Clan Flags & Privileges](#clan-flags--privileges)
+4. [Clan KDR & Global Statistics](#clan-kdr--global-statistics)
+5. [Leaderboard & Top Clans (/clan top)](#leaderboard--top-clans-clan-top)
+6. [Placeholders](#placeholders)
+7. [Color & Text Formatting Guide (MiniMessage & Legacy)](#color--text-formatting-guide-minimessage--legacy)
+8. [Menus Guide](#menus-guide)
+9. [Performance & Rate Limits Guide](#performance--rate-limits-guide)
+10. [Database Configuration](#database-configuration)
+11. [Upgrade and recovery](#upgrade-and-recovery)
 
 ---
 
 ## Features
 MaxClans is designed to be a lightweight, highly customizable, and easy-to-use clan system for modern Minecraft servers.
 - **Full GUI Support**: Create, manage, and view your clan through interactive inventory menus.
-- **Full MiniMessage & Rich Text Support**: Native support for Adventure MiniMessage (`<gradient>`, `<rainbow>`, `<#hex>`, `<b>`, `<i>`, `<click>`, `<hover>`), Spigot hex (`&#RRGGBB`), and legacy color codes (`&`, `§`) across all menus, config files, messages, and clan chat.
+- **Text formatting** supports Adventure MiniMessage, HEX, gradients and legacy codes in trusted templates. Player-supplied clan decorations have restricted formatting. Interactive tags in clan chat are escaped.
 - **Clan Roles**: Leader, Moderator, and Member roles with different permissions (invite, kick, promote, demote).
-- **Clan KDR & Global Statistics**: Real-time database tracking for clan kills, deaths, rival war kills, and ratio ($KDR = \frac{Kills}{Deaths}$).
+- **Clan KDR & Global Statistics**: Real-time database tracking for clan kills, deaths, kills against players from other non-allied clans, and ratio ($KDR = \frac{Kills}{Deaths}$).
 - **Leaderboard & Top Clans (`/clan top`)**: Interactive paginated GUI and commands to rank top clans by KDR, Kills, or Member roster size.
 - **Advanced Clan Flags & Privileges**: Interactive GUI menu for leaders and moderators to toggle 7 advanced clan flags: Friendly Fire, Open Join, Ally Damage, Member Invites, Visibility in List, Public Home, and Administrative Spy Chat.
 - **Clan Chat & Spy**: Private communication channel for clan members (`/c <message>`) and administrative monitoring mode for staff (`/clan spy`).
 - **PlaceholderAPI Integration**: Display clan stats, global top leaderboards, roles, and flag statuses anywhere (chat, scoreboard, tablist, holograms).
-- **Multiple Databases**: Supports both SQLite (local) and MySQL (remote) storage with automated migrations.
+- **Multiple Databases**: Supports both SQLite (local) and MySQL (remote) storage with additive schema upgrades. Each database needs a single active MaxClans server.
 - **Multilingual**: Built-in support for English and Spanish, fully customizable in `messages_en.yml` and `messages_es.yml`.
-- **Folia Support**: Fully compatible with Folia and Paper servers.
+- **Folia** uses entity, global and asynchronous schedulers. Each shared clan chest allows one viewer at a time on Folia.
+- **Progression** unlocks homes, alliances, shared chests and bank access according to the configured level perks.
 
 ---
 
 ## Commands & Permissions
 
 > [!NOTE]
-> All `/clan` commands can also be executed using the aliases `/mxc` or `/maxclans`.
+> All `/clan` commands can also be executed using the aliases `/mxc`, `/clans` or `/maxclans`.
 
 ### Player Commands
 Basic commands accessible to all players by default (`maxclans.use` or individual `maxclans.command.*` permissions).
@@ -63,13 +72,24 @@ Basic commands accessible to all players by default (`maxclans.use` or individua
 | `/clan deny` | `/mxc deny` | Denies a pending clan invitation. | `maxclans.command.deny` | `true` |
 | `/clan leave` | `/mxc leave` | Leaves your current clan. | `maxclans.command.leave` | `true` |
 | `/clan chat <msg>` | `/c <msg>`, `/cc <msg>`, `/clanchat` | Sends a message to the private clan chat. | `maxclans.command.chat` | `true` |
+| `/clan level` | `perks`, `nivel`, `niveles`, `exp` | Level, XP and perks | `maxclans.command.level` | `true` |
+| `/clan homes` | `listhomes`, `homelist` | List homes | `maxclans.command.homes` | `true` |
+| `/clan home [name]` or `/clan home <ally> <name>` | `base` | Teleport subject to access, warmup and cooldown | `maxclans.command.home` | `true` |
+| `/clan chest` | `baul`, `cbaul` | Shared storage | `maxclans.command.chest` | `true` |
+| `/clan bank [balance\|deposit <amount>\|withdraw <amount>]` | `banco` | Withdrawals require moderator or leader | `maxclans.command.bank` | `true` |
+| `/clan ally list` | `aliado`, `aliados` | List alliances | `maxclans.command.ally` | `true` |
+| `/clan quests` | `quest`, `misiones`, `mision` | Existing quest view | `maxclans.command.quests` | `true` |
 
 ### Clan Management Commands
 Commands available for Clan Leaders and Moderators.
 
 | Command | Aliases | Description | Role Required | Permission | Default |
 |---------|---------|-------------|---------------|------------|---------|
-| `/clan flags` | `/clan settings`, `/mxc flags` | Opens the Clan Flags & Privileges GUI. | Leader, Moderator | `maxclans.command.flags` | `true` |
+| `/clan sethome [name]` | `createsetpoint` | Set a home | Leader, Moderator | `maxclans.command.sethome` | `true` |
+| `/clan delhome <name>` | `deletehome`, `rmhome` | Delete a home | Leader, Moderator | `maxclans.command.delhome` | `true` |
+| `/clan ally <add\|accept\|deny\|remove> <clan>` | `aliado`, `aliados` | Manage alliances | Leader, Moderator | `maxclans.command.ally` | `true` |
+| `/clan settings` | `/mxc settings` | Open clan settings | Leader, Moderator | `maxclans.command.settings` | `true` |
+| `/clan flags` | `/mxc flags` | Opens the Clan Flags & Privileges GUI. | Leader, Moderator | `maxclans.command.flags` | `true` |
 | `/clan flag <flag> [on\|off\|toggle]` | `/mxc flag ...` | Toggles or sets a clan flag via command. | Leader, Moderator | `maxclans.command.flags` | `true` |
 | `/clan invite <player>` | `/mxc invite <player>` | Invites a player to your clan (Members can invite if `member_invites` is enabled). | Leader, Moderator, Member* | `maxclans.command.invite` | `true` |
 | `/clan acceptrequest <player>` | `/mxc acceptjoin` | Accepts a player's request to join the clan. | Leader, Moderator | `maxclans.command.acceptrequest` | `true` |
@@ -86,6 +106,7 @@ Commands and privileges reserved for server administrators.
 
 | Command | Aliases | Description | Permission | Default |
 |---------|---------|-------------|------------|---------|
+| `/clan admin <addexp\|setlevel> <clan> <amount>`, `/clan admin resetexp <clan>` | `/clan a` | Manage XP and levels | `maxclans.admin` | `op` |
 | `/clan spy [on\|off]` | `/mxc spy` | Toggles global clan chat spy monitoring for staff. | `maxclans.spy` / `maxclans.admin` | `op` |
 | `/clan reload` | `/mxc reload`, `/maxclans reload` | Reloads all configuration files, messages, and menus. | `maxclans.command.reload` / `maxclans.admin` | `op` |
 | *Update Notifications* | N/A | Receives in-game notifications when a new update is available. | `maxclans.admin` | `op` |
@@ -100,6 +121,8 @@ MaxClans uses a hierarchical permission structure compatible with all standard p
 maxclans.admin (default: op)
 ├── maxclans.command.reload
 ├── maxclans.spy
+├── maxclans.bypass.warmup
+├── maxclans.bypass.cooldown
 └── maxclans.use (default: true)
     ├── maxclans.command.main
     ├── maxclans.command.help
@@ -122,6 +145,15 @@ maxclans.admin (default: op)
     ├── maxclans.command.demote
     ├── maxclans.command.tag
     ├── maxclans.command.decor
+    ├── maxclans.command.home
+    ├── maxclans.command.homes
+    ├── maxclans.command.sethome
+    ├── maxclans.command.delhome
+    ├── maxclans.command.level
+    ├── maxclans.command.chest
+    ├── maxclans.command.bank
+    ├── maxclans.command.ally
+    ├── maxclans.command.quests
     └── maxclans.command.disband
 ```
 
@@ -158,18 +190,18 @@ MaxClans features an advanced flag system allowing leaders and moderators to fin
 | `member_invites`| 📢 | `false` | Leader, Moderator | Allows regular Members to invite new players (`/clan invite <player>`). If disabled, only Leaders and Moderators can invite. |
 | `visible_in_list`| 👁️ | `true` | Leader, Moderator | Controls whether the clan appears in the public `/clan list` browser. Server admins and members of the clan can always see it. |
 | `public_home` | 🏠 | `false` | Leader, Moderator | Allows or restricts allied clans from teleporting to your clan base. |
-| `spy_chat` | 💬 | `false` | **Admin Only** | Administrative monitoring flag that mirrors private clan chat messages to staff members with `maxclans.spy`. |
+| `spy_chat` | 💬 | `false` | **Staff** | Administrative monitoring for players with `maxclans.spy` or `maxclans.admin`. |
 
 ---
 
 ## Clan KDR & Global Statistics
 
-MaxClans features its own dedicated, server-wide clan PvP combat and kill/death ratio tracking system stored directly in the database. Unlike vanilla Minecraft player statistics, this system records organized clan warfare and collective performance.
+The plugin maintains clan PvP statistics independently of each player's vanilla statistics.
 
 ### Recorded Database Statistics
 * **Clan Kills (`clan_kills`)**: Total kills made by clan members against clanless players or members of rival clans.
 * **Clan Deaths (`clan_deaths`)**: Total deaths suffered by clan members at the hands of enemy players.
-* **Rival Clan Kills (`rival_kills`)**: Special war counter tracking kills specifically made against members of other clans.
+* **Rival Clan Kills (`rival_kills`)**: Counts kills against members of other non-allied clans.
 * **Clan KDR (`KDR`)**: Real-time ratio calculated using:
   $$\text{KDR} = \frac{\text{Clan Kills}}{\text{Clan Deaths}}$$
   *(If deaths equal 0, the KDR equals the total kills. Formatted to two decimal places, e.g. `4.50`)*.
@@ -178,21 +210,21 @@ MaxClans features its own dedicated, server-wide clan PvP combat and kill/death 
 | Killer | Victim | Stat Effects |
 |---|---|---|
 | Member of Clan A | Clanless Player | Clan A `clan_kills + 1` |
-| Member of Clan A | Member of Clan B | Clan A `clan_kills + 1`<br>Clan A `rival_kills + 1`<br>Clan B `clan_deaths + 1` |
+| Member of Clan A | Member of non-allied Clan B | Clan A `clan_kills + 1`<br>Clan A `rival_kills + 1`<br>Clan B `clan_deaths + 1` |
 | Clanless Player | Member of Clan A | Clan A `clan_deaths + 1` |
-| Member of Clan A | Member of Clan A (Friendly Fire) | **No stats awarded** (Prevents stat boosting / kill farming) |
+| Member of Clan A | Member of Clan A or an allied clan | No stats awarded |
 
 ---
 
 ## Leaderboard & Top Clans (`/clan top`)
 
-Players and administrators can view real-time rankings of the best clans on the server using `/clan top` or by clicking the Top Clans icon in the main menu (`/clan`).
+Players and administrators can view rankings refreshed at most once per second for visible clans on the server using `/clan top` or by clicking the Top Clans icon in the main menu (`/clan`).
 
 ### Subcommands & Filters
 * `/clan top`: Opens the interactive Top Clans GUI with the default filter (KDR).
 * `/clan top kdr`: Opens the leaderboard sorted by highest KDR ratio.
-* `/clan top kills`: Opens the leaderboard sorted by most bloodthirsty clans (total clan kills).
-* `/clan top members`: Opens the leaderboard sorted by largest and most active rosters.
+* `/clan top kills`: Opens the leaderboard sorted by total clan kills.
+* `/clan top members`: Opens the leaderboard sorted by member count.
 
 ### Interactive Leaderboard GUI Features
 * **Live Sorting Buttons**: Toggle directly between Top KDR, Top Kills, and Top Members from within the menu with one click.
@@ -285,7 +317,7 @@ If your network supports multiple languages at once, you can explicitly request 
 
 ## Color & Text Formatting Guide (MiniMessage & Legacy)
 
-MaxClans natively implements the official **[PaperMC Adventure MiniMessage](https://docs.papermc.io/adventure/minimessage/)** format engine alongside an intelligent legacy preprocessor. This gives you ultimate styling freedom: you can write modern MiniMessage tags, smooth multi-color gradients, rainbow patterns, standard Spigot hex (`&#RRGGBB`), or classic legacy Minecraft codes (`&` / `§`) across all plugin configurations (`config.yml`, `menus.yml`, `messages_en.yml`, `messages_es.yml`), clan chat, and clan tags. You can even combine them in the very same line!
+MaxClans uses [Adventure MiniMessage](https://docs.papermc.io/adventure/minimessage/) and a legacy formatting converter for trusted templates. You can combine gradients, named colors, HEX and legacy codes. User chat escapes MiniMessage tags. Clan tags and display names permit restricted styling.
 
 ---
 
@@ -332,12 +364,12 @@ Decorations can be applied using MiniMessage tags or standard legacy style codes
 | **Reset** | `<reset>` | `&r` |
 
 > [!NOTE]
-> **No-Italic GUI Protection**: In vanilla Minecraft, custom item display names and lore in inventory menus are forced into *italics* by default. MaxClans automatically disables italics (`italic: false`) on all GUI items so your menu text remains crisp, straight, and clean. If you intentionally want italics on an item or a specific line of lore, simply add `<i>...</i>` or `&o`.
+> Test name and lore styling with your server version and resource pack. Legacy inventory metadata can render italics differently from chat components.
 
 ---
 
-### Interactive Click & Hover Events (Chat)
-You can embed clickable actions and hover tooltips directly inside chat messages and clan broadcasts:
+### Interactive Click & Hover Events (Trusted Messages)
+Use clickable actions and hover tooltips in trusted message templates.
 
 * **Execute Command on Click**:
   ```yaml
@@ -512,7 +544,7 @@ When a player clicks an item in the GUI, you can assign it an action:
 | `action:confirm_disband` | Permanently deletes the clan (Leader only). |
 | `action:leave` | Leaves the player's current clan. |
 | `command:<command>` | Executes a command as the player (e.g., `command:clan help`). |
-| `console_command:<cmd>` | Executes a command as the console. |
+| `console_command:<cmd>` | Dispatches a trusted console template. Keep command names literal. Placeholders must resolve to a single safe argument. |
 | `close` | Closes the open inventory. |
 
 ---
@@ -556,53 +588,34 @@ Inside `menus.yml`, you can use these dynamic placeholders in item names, lore, 
 
 ## Performance & Rate Limits Guide
 
-When building rich GUI menus with custom player heads, server performance and external API rate limits are important to understand.
-
-### Mojang Session Rate Limits (`HTTP 429`)
-Paper and Spigot servers query Mojang's session servers (`sessionserver.mojang.com`) in the background to fetch player profile textures and skins for `PLAYER_HEAD` items. Mojang enforces a rate limit per IP address. If this limit is exceeded, Paper logs an asynchronous warning:
-```text
-[WARN]: Couldn't look up profile properties for <uuid>
-com.mojang.authlib.exceptions.MinecraftClientHttpException: Status: 429
-```
-> [!NOTE]
-> This is a non-fatal warning handled asynchronously by Paper. It will **not** freeze or crash your server; it simply means the skin texture couldn't be loaded from Mojang at that exact moment.
-
-### How MaxClans Optimizes Head Loading
-1. **In-Memory Profile Caching**:
-   MaxClans automatically reuses the in-memory `PlayerProfile` for online players (`Player.getPlayerProfile()`). This completely eliminates redundant HTTP network calls to Mojang when viewing menus, online clan leaders, or online clan members.
-2. **Optimized Menu Refresh Rate (`update_interval`)**:
-   Menus with dynamic content (such as `main`, `info`, and `settings`) use `update_interval: 60` (3 seconds) by default instead of aggressive 1-second refreshes. You can adjust or set it to `0` to disable automatic ticking.
-3. **Use Base64 Textures for Decorative Icons**:
-   For generic or decorative heads (buttons, navigation, crowns, coins), always use `base64:` in `menus.yml`. Base64 heads load instantly from texture hashes without querying Mojang.
-4. **Offline-Mode Servers (No-Premium)**:
-   In `online-mode=false` servers, player UUIDs are MD5 hashes (v3) that do not exist in Mojang's official registry. Using a skin management plugin like **SkinsRestorer** ensures offline player skins are cached and resolved locally without causing Mojang API lookup errors.
-
----
+- Inventory refreshes are scoped to the open viewer. Set `update_interval` to 0 to disable periodic updates. Avoid frequent redraws of large rosters.
+- Player statistics are cached for 30 seconds. Offline reads run asynchronously and may initially return zero. Player profiles and textures depend on the server's profile service. Use valid Minecraft texture URLs inside Base64 head data.
+- Keep slots in the configured inventory. Use integer `custom_model_data` with a matching resource pack. Modern item components represent this legacy value as one float. This plugin does not convert packs or define new item models.
+- On Folia, verify that every installed integration and economy provider supports regional execution. On Spigot, teleports use Bukkit's synchronous API and may load chunks.
 
 ## Database Configuration
 
-MaxClans supports both **SQLite** (local storage) and **MySQL** (remote database for networks).
-By default, the plugin uses SQLite and stores data in `plugins/MaxClans/clans.db`.
+The default SQLite database is `plugins/MaxClans/clans.db`. Stop the server before copying SQLite data, including any WAL or SHM sidecars. Use an existing empty schema and a dedicated account for a new MySQL installation. The server supplies JDBC drivers.
 
-To switch to MySQL, edit your `config.yml`:
 ```yaml
 database:
-  type: "mysql" # Change from 'sqlite' to 'mysql'
-  host: "localhost"
+  type: 'mysql'
+  host: 'db.example.org'
   port: 3306
-  database: "minecraft"
-  username: "root"
-  password: "password"
+  name: 'maxclans'
+  ssl-mode: 'VERIFY_IDENTITY'
+  username: 'maxclans'
+  password: '' # Provide locally and keep the file private
 ```
-After making changes, restart your server or run `/clan reload`.
 
----
+Use a trusted CA and matching hostname for verified TLS. The compatibility default is `PREFERRED`, which permits unencrypted fallback. The account needs DML, table creation and column upgrade permissions. SQL runs in an ordered queue. Normal shutdown drains pending writes. Interrupted writes can still be lost on process or disk failure. A connection or migration failure does not switch databases.
 
-## Future Updates
-We are constantly working to improve MaxClans! Here are some features planned for future updates:
-- **Clan Vaults**: Shared inventory storage for clan members.
-- **Clan Levels and EXP**: Gain experience as a clan to level up and unlock perks.
-- **Economy Integration (Vault)**: Charge money for creating clans or leveling up.
-- **Clan Alliances and Rivalries**: Form pacts or declare war against other clans.
-- **Clan Wars**: Arena integrations for competitive clan vs clan battles.
-- **Discord Webhooks**: Integrations to sync clan chat or log events directly to your Discord server.
+## Upgrade and recovery
+
+- One server owns the live clan state per database. Changing the database setting does not copy data. An in-place upgrade adds missing columns and a transfer journal and can widen MySQL storage columns. Make a consistent backup first.
+- Existing menus keep custom sections. Missing menus and missing configuration defaults can be added. Invalid YAML aborts a reload. Preserve custom translations when comparing bundled files.
+- Paper-family chests use the versioned native item format. Spigot writes Bukkit YAML and cannot decode native Paper NBT items. Empty chests on the original platform before switching to Spigot. Do not downgrade saved item data. Unreadable chests remain closed for recovery.
+- Bank payments require Vault and an enabled provider. Enter a positive decimal up to 1,000,000,000 with at most two fractional digits. A pending entry in `clan_bank_transfers` blocks new payments and disbanding for that clan. Stop the server, back up both systems and compare the transaction ID, account, time, direction and amount with the provider ledger. A successful deposit increases the clan balance, a successful withdrawal reduces it. Only after confirming the outcome should a database administrator reconcile the balance and remove the matching pending entry together in one transaction. Never retry an ambiguous payment automatically.
+- For rollback restore the previous plugin, configuration, player data and matching database backup together. Account for any external economy transactions after that snapshot.
+
+See [AUDIT.md](AUDIT.md) for reproducible checks, build numbers, known limits and the changelog.

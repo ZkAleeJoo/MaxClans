@@ -101,7 +101,7 @@ public class ClanHome {
 
     @Override
     public int hashCode() {
-        return name.toLowerCase().hashCode();
+        return name.toLowerCase(java.util.Locale.ROOT).hashCode();
     }
 
     @Override

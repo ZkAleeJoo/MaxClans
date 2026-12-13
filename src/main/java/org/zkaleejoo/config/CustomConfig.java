@@ -16,7 +16,7 @@ import java.util.Objects;
 public class CustomConfig {
     private final MaxClans plugin;
     private final String fileName;
-    private FileConfiguration fileConfiguration = null;
+    private volatile FileConfiguration fileConfiguration = null;
     private File file = null;
     private final String folderName;
     private final boolean newFile;
@@ -48,7 +48,7 @@ public class CustomConfig {
                 try {
                     file.createNewFile();
                 } catch (IOException e) {
-                    e.printStackTrace();
+                    throw new IllegalStateException("Could not update " + fileName, e);
                 }
             } else {
                 String resourcePath = (folderName != null) ? folderName + "/" + fileName : fileName;
@@ -56,14 +56,18 @@ public class CustomConfig {
             }
         }
 
-        fileConfiguration = new YamlConfiguration();
         try {
-            fileConfiguration.load(file);
+            YamlConfiguration loaded = new YamlConfiguration();
+            loaded.load(file);
+            fileConfiguration = loaded;
             if (!newFile) {
                 updateConfig();
             }
-        } catch (IOException | InvalidConfigurationException e) {
-            e.printStackTrace();
+        } catch (InvalidConfigurationException invalid) {
+            // Parser messages may include lines containing credentials.
+            throw new IllegalStateException("Invalid YAML in " + fileName);
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot read " + file, e);
         }
     }
 
@@ -76,9 +80,8 @@ public class CustomConfig {
             return;
         }
 
-        try {
-            String resourcePath = (folderName != null) ? folderName + "/" + fileName : fileName;
-            InputStream resourceStream = plugin.getResource(Objects.requireNonNull(resourcePath));
+        String resourcePath = (folderName != null) ? folderName + "/" + fileName : fileName;
+        try (InputStream resourceStream = plugin.getResource(resourcePath)) {
 
             if (resourceStream == null)
                 return;
@@ -98,14 +101,13 @@ public class CustomConfig {
                 saveConfig();
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Could not update " + fileName, e);
         }
     }
 
     private void updateMenusConfig() {
-        try {
-            String resourcePath = (folderName != null) ? folderName + "/" + fileName : fileName;
-            InputStream resourceStream = plugin.getResource(Objects.requireNonNull(resourcePath));
+        String resourcePath = (folderName != null) ? folderName + "/" + fileName : fileName;
+        try (InputStream resourceStream = plugin.getResource(resourcePath)) {
 
             if (resourceStream == null)
                 return;
@@ -130,15 +132,26 @@ public class CustomConfig {
                 saveConfig();
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Could not update " + fileName, e);
         }
     }
 
     public void saveConfig() {
         try {
-            fileConfiguration.save(file);
+            java.nio.file.Path original = file.toPath();
+            java.nio.file.Path temporary = java.nio.file.Files.createTempFile(original.getParent(), fileName, ".tmp");
+            try {
+                fileConfiguration.save(temporary.toFile());
+                try {
+                    java.nio.file.Files.move(temporary, original, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.nio.file.AtomicMoveNotSupportedException unavailable) {
+                    java.nio.file.Files.move(temporary, original, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                java.nio.file.Files.deleteIfExists(temporary);
+            }
         } catch (IOException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Could not update " + fileName, e);
         }
     }
 
@@ -156,21 +169,15 @@ public class CustomConfig {
             file = new File(plugin.getDataFolder(), fileName);
         }
 
-        fileConfiguration = YamlConfiguration.loadConfiguration(file);
-
-        if (!fileName.equalsIgnoreCase("menus.yml")) {
-            String resourcePath = (folderName != null) ? folderName + "/" + fileName : fileName;
-            InputStream resourceStream = plugin.getResource(Objects.requireNonNull(resourcePath));
-
-            if (resourceStream != null) {
-                YamlConfiguration defConfig = YamlConfiguration
-                        .loadConfiguration(new InputStreamReader(resourceStream, StandardCharsets.UTF_8));
-                fileConfiguration.setDefaults(defConfig);
-            }
-        } else {
-            updateMenusConfig();
+        try {
+            YamlConfiguration loaded = new YamlConfiguration();
+            loaded.load(file);
+            fileConfiguration = loaded;
+            if (!newFile) updateConfig();
+            return true;
+        } catch (IOException | InvalidConfigurationException failure) {
+            plugin.getLogger().warning("Invalid " + fileName + ". Keeping the previous configuration.");
+            return false;
         }
-
-        return true;
     }
 }

@@ -29,7 +29,7 @@ public class AcceptRequestSubCommand extends SubCommand {
         Player player = (Player) sender;
 
         if (args.length < 2) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("usage-acceptrequest", "&cUsage: /clan acceptrequest <player>")));
             return;

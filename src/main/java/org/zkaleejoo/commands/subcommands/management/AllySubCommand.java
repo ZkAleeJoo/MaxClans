@@ -26,7 +26,7 @@ public class AllySubCommand extends SubCommand {
         Player player = (Player) sender;
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;
@@ -37,10 +37,10 @@ public class AllySubCommand extends SubCommand {
             return;
         }
 
-        String action = args[1].toLowerCase();
+        String action = args[1].toLowerCase(java.util.Locale.ROOT);
 
         if (args.length < 3) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("usage-ally", "&cUsage: /clan ally <add|accept|deny|remove|list> [clan]")));
             return;
@@ -49,7 +49,7 @@ public class AllySubCommand extends SubCommand {
         String targetClanName = args[2];
         Clan targetClan = plugin.getClanManager().getClanByName(targetClanName);
         if (targetClan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("clan-not-exists", "&cThat clan no longer exists.")));
             return;
@@ -60,7 +60,7 @@ public class AllySubCommand extends SubCommand {
             case "accept", "aceptar" -> plugin.getClanManager().acceptAlly(player, targetClan);
             case "deny", "rechazar" -> plugin.getClanManager().denyAlly(player, targetClan);
             case "remove", "eliminar", "romper" -> plugin.getClanManager().removeAlly(player, targetClan);
-            default -> player.sendMessage(MessageUtils.toComponent(
+            default -> MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("usage-ally", "&cUsage: /clan ally <add|accept|deny|remove|list> [clan]")));
         }
@@ -70,21 +70,21 @@ public class AllySubCommand extends SubCommand {
         int maxAllies = plugin.getClanLevelManager() != null
                 ? plugin.getClanLevelManager().getMaxAllies(clan.getLevel())
                 : 0;
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getMessage("ally-list-header",
                         "&#94A3B8&m━━━━━━━━━━━━━&r &#7DD3FC&lCLAN ALLIANCES &#94A3B8&m━━━━━━━━━━━━━")));
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getMessage("ally-list-capacity",
                         " &7Ally capacity: &#6EE7B7{current} &7/ &#6EE7B7{max}")
                         .replace("{current}", String.valueOf(clan.getAllies().size()))
                         .replace("{max}", String.valueOf(maxAllies))));
 
         if (clan.getAllies().isEmpty()) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getMessage("ally-list-empty",
                             " &7Your clan does not have any allied clans at this time.")));
             if (maxAllies <= 0) {
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getMessage("ally-list-unlock-hint",
                                 " &#FDE047&o(Unlock Clan Level 4 to form your first alliance)")));
             }
@@ -92,10 +92,10 @@ public class AllySubCommand extends SubCommand {
             for (String allyName : clan.getAllies()) {
                 Clan ally = plugin.getClanManager().getClanByName(allyName);
                 String tag = (ally != null) ? " &#94A3B8[&#FDE047" + ally.getTag() + "&#94A3B8]" : "";
-                player.sendMessage(MessageUtils.toComponent(" &#7DD3FC✦ &f" + allyName + tag));
+                MessageUtils.send(player, MessageUtils.toComponent(" &#7DD3FC✦ &f" + allyName + tag));
             }
         }
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getMessage("ally-list-footer",
                         "&#94A3B8&m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")));
     }

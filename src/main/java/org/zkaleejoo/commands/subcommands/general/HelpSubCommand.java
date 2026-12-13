@@ -26,12 +26,12 @@ public class HelpSubCommand extends SubCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         String titleTemplate = plugin.getMainConfigManager().getHelpTitle();
-        sender.sendMessage(MessageUtils.toComponent(plugin.getMainConfigManager().getPrefix()
-                + titleTemplate.replace("{version}", plugin.getPluginMeta().getVersion())));
+        MessageUtils.send(sender, MessageUtils.toComponent(plugin.getMainConfigManager().getPrefix()
+                + titleTemplate.replace("{version}", plugin.getDescription().getVersion())));
 
         List<String> helpLines = plugin.getMainConfigManager().getHelpLines();
         for (String line : helpLines) {
-            sender.sendMessage(MessageUtils.toComponent(line));
+            MessageUtils.send(sender, MessageUtils.toComponent(line));
         }
     }
 }

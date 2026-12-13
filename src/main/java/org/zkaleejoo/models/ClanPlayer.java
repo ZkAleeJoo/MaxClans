@@ -6,7 +6,7 @@ public class ClanPlayer {
 
     private final UUID uuid;
     private String clanName;
-    private ClanRole role;
+    private volatile ClanRole role;
     private long joinedAt;
 
     public ClanPlayer(UUID uuid, String clanName, ClanRole role) {

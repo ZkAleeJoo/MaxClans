@@ -125,6 +125,16 @@ public class ClanMenuHolder implements InventoryHolder {
         return memberSlots.get(slot);
     }
 
+    private org.zkaleejoo.utils.FoliaCompat.WrappedTask refresh;
+    private org.zkaleejoo.models.Clan viewerClan;
+
+    public void setViewerClan(org.zkaleejoo.models.Clan clan) { viewerClan = clan; }
+    public org.zkaleejoo.models.Clan getViewerClan() { return viewerClan; }
+    public void setRefresh(org.zkaleejoo.utils.FoliaCompat.WrappedTask task) { refresh = task; }
+    public void cancelRefresh() {
+        if (refresh != null) { refresh.cancel(); refresh = null; }
+    }
+
     public void setInventory(Inventory inventory) {
         this.inventory = inventory;
     }

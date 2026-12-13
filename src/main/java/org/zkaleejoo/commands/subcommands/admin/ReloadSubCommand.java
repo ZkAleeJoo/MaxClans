@@ -28,8 +28,15 @@ public class ReloadSubCommand extends SubCommand {
 
     @Override
     public void execute(CommandSender sender, String[] args) {
-        plugin.reloadPluginState();
-        sender.sendMessage(MessageUtils.toComponent(
-                plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager().getPluginReload()));
+        plugin.reloadPluginState().whenComplete((ignored, failure) -> {
+            if (!plugin.isEnabled()) return;
+            if (failure != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "Reload failed", failure);
+            Runnable notify = () -> MessageUtils.sendMessage(sender, plugin.getMainConfigManager().getPrefix()
+                    + (failure == null ? plugin.getMainConfigManager().getPluginReload()
+                    : plugin.getMainConfigManager().getMessage("reload-invalid", "&cReload failed. Check the server log.")));
+            if (sender instanceof org.bukkit.entity.Player player)
+                org.zkaleejoo.utils.FoliaCompat.runForEntity(plugin, player, notify);
+            else org.zkaleejoo.utils.FoliaCompat.runGlobal(plugin, notify);
+        });
     }
 }

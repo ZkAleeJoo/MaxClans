@@ -29,7 +29,7 @@ public class LevelSubCommand extends SubCommand {
         Player player = (Player) sender;
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;
@@ -52,20 +52,20 @@ public class LevelSubCommand extends SubCommand {
 
         String header = cm.getMessage("level-progression-header",
                 "&#94A3B8&m━━━━━━━━━━━━━&r &#7DD3FC&lCLAN PROGRESSION &#94A3B8&m━━━━━━━━━━━━━");
-        player.sendMessage(MessageUtils.toComponent(header));
+        MessageUtils.send(player, MessageUtils.toComponent(header));
 
         String clanLine = cm.getMessage("level-progression-clan",
                 " &#7DD3FC✦ &7Clan: &f{clan} &#94A3B8[&#FDE047{tag}&#94A3B8]")
                 .replace("{clan}", clan.getName())
                 .replace("{tag}", clan.getTag());
-        player.sendMessage(MessageUtils.toComponent(clanLine));
+        MessageUtils.send(player, MessageUtils.toComponent(clanLine));
 
         String maxTag = (level >= maxLvl) ? cm.getMessage("level-progression-max-tag", " &#6EE7B7(Max Level!)") : "";
         String currentLine = cm.getMessage("level-progression-current",
                 " &#FDE047✦ &7Current Level: &#FDE047&lLevel {level}{max_tag}")
                 .replace("{level}", String.valueOf(level))
                 .replace("{max_tag}", maxTag);
-        player.sendMessage(MessageUtils.toComponent(currentLine));
+        MessageUtils.send(player, MessageUtils.toComponent(currentLine));
 
         if (level < maxLvl) {
             String expLine = cm.getMessage("level-progression-exp",
@@ -73,32 +73,32 @@ public class LevelSubCommand extends SubCommand {
                     .replace("{current}", String.valueOf(currentExp))
                     .replace("{needed}", String.valueOf(neededExp))
                     .replace("{percent}", String.format(Locale.US, "%.1f", percent));
-            player.sendMessage(MessageUtils.toComponent(expLine));
-            player.sendMessage(MessageUtils.toComponent("   &#94A3B8[" + progressBar + "&#94A3B8]"));
+            MessageUtils.send(player, MessageUtils.toComponent(expLine));
+            MessageUtils.send(player, MessageUtils.toComponent("   &#94A3B8[" + progressBar + "&#94A3B8]"));
         } else {
             String maxReached = cm.getMessage("level-progression-max-reached",
                     " &#6EE7B7✦ &7Progress: &#6EE7B7You have reached the peak of power!");
-            player.sendMessage(MessageUtils.toComponent(maxReached));
+            MessageUtils.send(player, MessageUtils.toComponent(maxReached));
         }
 
-        player.sendMessage(MessageUtils.toComponent(""));
+        MessageUtils.send(player, MessageUtils.toComponent(""));
 
         String perksTitle = cm.getMessage("level-progression-active-perks",
                 "&#7DD3FC&lActive Perks for Level {level}:")
                 .replace("{level}", String.valueOf(level));
-        player.sendMessage(MessageUtils.toComponent(perksTitle));
+        MessageUtils.send(player, MessageUtils.toComponent(perksTitle));
 
         String membersLine = cm.getMessage("level-perk-members", " &7• Max members: &#6EE7B7{count}")
                 .replace("{count}", String.valueOf(currentConfig.getMaxMembers()));
-        player.sendMessage(MessageUtils.toComponent(membersLine));
+        MessageUtils.send(player, MessageUtils.toComponent(membersLine));
 
         String alliesLine = cm.getMessage("level-perk-allies", " &7• Allowed allies: &#6EE7B7{count}")
                 .replace("{count}", String.valueOf(currentConfig.getMaxAllies()));
-        player.sendMessage(MessageUtils.toComponent(alliesLine));
+        MessageUtils.send(player, MessageUtils.toComponent(alliesLine));
 
         String homesLine = cm.getMessage("level-perk-homes", " &7• Clan homes: &#6EE7B7{count}")
                 .replace("{count}", String.valueOf(currentConfig.getMaxHomes()));
-        player.sendMessage(MessageUtils.toComponent(homesLine));
+        MessageUtils.send(player, MessageUtils.toComponent(homesLine));
 
         String unlockedStatus = cm.getMessage("level-status-unlocked", "&#6EE7B7✔ Unlocked");
         String lockedStatus = cm.getMessage("level-status-locked", "&#FDA4AF✖ Locked");
@@ -106,7 +106,7 @@ public class LevelSubCommand extends SubCommand {
         String bankStatus = currentConfig.hasBankAccess() ? unlockedStatus : lockedStatus;
         String bankLine = cm.getMessage("level-perk-bank", " &7• Clan Bank: {status}")
                 .replace("{status}", bankStatus);
-        player.sendMessage(MessageUtils.toComponent(bankLine));
+        MessageUtils.send(player, MessageUtils.toComponent(bankLine));
 
         String chestStatus = currentConfig.hasChestAccess()
                 ? cm.getMessage("level-status-unlocked-rows", "&#6EE7B7✔ Unlocked ({rows} rows)")
@@ -114,7 +114,7 @@ public class LevelSubCommand extends SubCommand {
                 : lockedStatus;
         String chestLine = cm.getMessage("level-perk-chest", " &7• Shared Chest (/clan chest): {status}")
                 .replace("{status}", chestStatus);
-        player.sendMessage(MessageUtils.toComponent(chestLine));
+        MessageUtils.send(player, MessageUtils.toComponent(chestLine));
 
         String baseEffectStatus = currentConfig.hasBaseEffect()
                 ? cm.getMessage("level-status-base-effect", "&#6EE7B7✔ {effect} (Radius {radius}m)")
@@ -123,41 +123,41 @@ public class LevelSubCommand extends SubCommand {
                 : lockedStatus;
         String baseEffectLine = cm.getMessage("level-perk-base-effect", " &7• Passive base effect: {status}")
                 .replace("{status}", baseEffectStatus);
-        player.sendMessage(MessageUtils.toComponent(baseEffectLine));
+        MessageUtils.send(player, MessageUtils.toComponent(baseEffectLine));
 
         if (nextConfig != null) {
-            player.sendMessage(MessageUtils.toComponent(""));
+            MessageUtils.send(player, MessageUtils.toComponent(""));
             String nextTitle = cm.getMessage("level-progression-next-title",
                     "&#7DD3FC&lNext Level {level} (Requires {needed} EXP):")
                     .replace("{level}", String.valueOf(level + 1))
                     .replace("{needed}", String.valueOf(neededExp));
-            player.sendMessage(MessageUtils.toComponent(nextTitle));
+            MessageUtils.send(player, MessageUtils.toComponent(nextTitle));
 
             if (nextConfig.getMaxMembers() > currentConfig.getMaxMembers()) {
                 String upg = cm.getMessage("level-upgrade-members", " &#6EE7B7+ Increase to {count} members")
                         .replace("{count}", String.valueOf(nextConfig.getMaxMembers()));
-                player.sendMessage(MessageUtils.toComponent(upg));
+                MessageUtils.send(player, MessageUtils.toComponent(upg));
             }
             if (nextConfig.getMaxAllies() > currentConfig.getMaxAllies()) {
                 String upg = cm.getMessage("level-upgrade-allies", " &#6EE7B7+ Increase to {count} allies")
                         .replace("{count}", String.valueOf(nextConfig.getMaxAllies()));
-                player.sendMessage(MessageUtils.toComponent(upg));
+                MessageUtils.send(player, MessageUtils.toComponent(upg));
             }
             if (nextConfig.getMaxHomes() > currentConfig.getMaxHomes()) {
                 String upg = cm.getMessage("level-upgrade-homes", " &#6EE7B7+ Increase to {count} homes")
                         .replace("{count}", String.valueOf(nextConfig.getMaxHomes()));
-                player.sendMessage(MessageUtils.toComponent(upg));
+                MessageUtils.send(player, MessageUtils.toComponent(upg));
             }
             if (!currentConfig.hasBankAccess() && nextConfig.hasBankAccess()) {
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         cm.getMessage("level-unlock-bank", " &#6EE7B7+ Unlock Clan Bank")));
             }
             if (!currentConfig.hasChestAccess() && nextConfig.hasChestAccess()) {
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         cm.getMessage("level-unlock-chest", " &#6EE7B7+ Unlock Shared Clan Chest")));
             }
             if (!currentConfig.hasBaseEffect() && nextConfig.hasBaseEffect()) {
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         cm.getMessage("level-unlock-base-effect", " &#6EE7B7+ Unlock Passive Base Effect ({effect})")
                                 .replace("{effect}", nextConfig.getBaseEffectType())));
             }
@@ -165,7 +165,7 @@ public class LevelSubCommand extends SubCommand {
 
         String footer = cm.getMessage("level-progression-footer",
                 "&#94A3B8&m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-        player.sendMessage(MessageUtils.toComponent(footer));
+        MessageUtils.send(player, MessageUtils.toComponent(footer));
         SoundUtils.playSound(player, "BLOCK_ENCHANTMENT_TABLE_USE", 0.9f, 1.2f);
     }
 }

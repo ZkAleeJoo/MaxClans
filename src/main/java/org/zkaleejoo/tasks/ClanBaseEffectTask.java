@@ -13,6 +13,7 @@ import org.zkaleejoo.utils.FoliaCompat;
 public class ClanBaseEffectTask implements Runnable {
 
     private final MaxClans plugin;
+    private int runs;
 
     public ClanBaseEffectTask(MaxClans plugin) {
         this.plugin = plugin;
@@ -20,58 +21,59 @@ public class ClanBaseEffectTask implements Runnable {
 
     @Override
     public void run() {
+        if (++runs >= 20) {
+            plugin.getClanTeleportManager().pruneCooldowns();
+            runs = 0;
+        }
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (player == null)
-                continue;
+            if (plugin.getClanManager().isInClan(player.getUniqueId()))
+                FoliaCompat.runForEntity(plugin, player, () -> apply(player));
+        }
+    }
 
-            Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
-            if (clan == null)
-                continue;
+    private void apply(Player player) {
+        if (!player.isOnline()) return;
+        Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
+        if (clan == null)
+            return;
 
-            if (plugin.getClanLevelManager() == null || !plugin.getClanLevelManager().hasBaseEffect(clan.getLevel())) {
-                continue;
-            }
+        if (plugin.getClanLevelManager() == null || !plugin.getClanLevelManager().hasBaseEffect(clan.getLevel())) {
+            return;
+        }
 
-            ClanLevelConfig config = plugin.getClanLevelManager().getLevelConfig(clan.getLevel());
-            if (config == null || !config.hasBaseEffect())
-                continue;
+        ClanLevelConfig config = plugin.getClanLevelManager().getLevelConfig(clan.getLevel());
+        if (config == null || !config.hasBaseEffect())
+            return;
 
-            double radius = config.getBaseEffectRadius();
-            double radiusSquared = radius * radius;
+        double radius = config.getBaseEffectRadius();
+        double radiusSquared = radius * radius;
 
-            boolean inBase = false;
-            for (ClanHome home : clan.getHomes().values()) {
-                if (home.getWorldName() != null && home.getWorldName().equalsIgnoreCase(player.getWorld().getName())) {
-                    double dx = player.getLocation().getX() - home.getX();
-                    double dy = player.getLocation().getY() - home.getY();
-                    double dz = player.getLocation().getZ() - home.getZ();
-                    double distSq = dx * dx + dy * dy + dz * dz;
+        var position = player.getLocation();
+        boolean inBase = false;
+        for (ClanHome home : clan.getHomes().values()) {
+            if (home.getWorldName() != null && home.getWorldName().equalsIgnoreCase(position.getWorld().getName())) {
+                double dx = position.getX() - home.getX();
+                double dy = position.getY() - home.getY();
+                double dz = position.getZ() - home.getZ();
+                double distSq = dx * dx + dy * dy + dz * dz;
 
-                    if (distSq <= radiusSquared) {
-                        inBase = true;
-                        break;
-                    }
+                if (distSq <= radiusSquared) {
+                    inBase = true;
+                    break;
                 }
             }
+        }
 
-            if (inBase) {
-                PotionEffectType type = resolveEffectType(config.getBaseEffectType());
-                if (type != null) {
-                    FoliaCompat.runForEntity(plugin, player, () -> {
-                        if (player.isOnline()) {
-                            player.addPotionEffect(
-                                    new PotionEffect(type, 160, config.getBaseEffectAmplifier(), true, false, true));
-                        }
-                    });
-                }
-            }
+        if (inBase) {
+            PotionEffectType type = resolveEffectType(config.getBaseEffectType());
+            player.addPotionEffect(new PotionEffect(type, 160, config.getBaseEffectAmplifier(), true, false, true));
         }
     }
 
     private PotionEffectType resolveEffectType(String name) {
         if (name == null)
             return PotionEffectType.HASTE;
-        String clean = name.toUpperCase().trim();
+        String clean = name.toUpperCase(java.util.Locale.ROOT).trim();
         return switch (clean) {
             case "REGEN", "REGENERATION" -> PotionEffectType.REGENERATION;
             case "SPEED" -> PotionEffectType.SPEED;

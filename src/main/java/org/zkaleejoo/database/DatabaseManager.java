@@ -8,12 +8,13 @@ import java.io.File;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.ResultSet;
 import java.util.logging.Level;
 
 public class DatabaseManager {
 
     private final MaxClans plugin;
-    private HikariDataSource dataSource;
+    private volatile HikariDataSource dataSource;
     private DatabaseType type;
 
     public enum DatabaseType {
@@ -30,9 +31,11 @@ public class DatabaseManager {
         if ("mysql".equalsIgnoreCase(dbType)) {
             type = DatabaseType.MYSQL;
             connectMySQL();
-        } else {
+        } else if ("sqlite".equalsIgnoreCase(dbType)) {
             type = DatabaseType.SQLITE;
             connectSQLite();
+        } else {
+            throw new IllegalArgumentException("Unknown database.type: " + dbType);
         }
 
         createTables();
@@ -49,7 +52,9 @@ public class DatabaseManager {
             config.setPoolName("MaxClans-SQLite-Pool");
             config.setDriverClassName("org.sqlite.JDBC");
             config.setJdbcUrl("jdbc:sqlite:" + dbFile.getAbsolutePath());
-            config.setConnectionTestQuery("SELECT 1");
+            config.addDataSourceProperty("foreign_keys", "true");
+            config.addDataSourceProperty("busy_timeout", "5000");
+            config.addDataSourceProperty("synchronous", "FULL");
             config.setMaximumPoolSize(1);
             config.setMinimumIdle(1);
             config.setConnectionTimeout(10000);
@@ -60,14 +65,11 @@ public class DatabaseManager {
 
             try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
                 stmt.execute("PRAGMA journal_mode = WAL;");
-                stmt.execute("PRAGMA synchronous = NORMAL;");
-                stmt.execute("PRAGMA busy_timeout = 5000;");
-                stmt.execute("PRAGMA foreign_keys = ON;");
             }
 
             plugin.getLogger().info("SQLite database pool connected successfully with WAL mode.");
         } catch (SQLException e) {
-            plugin.getLogger().log(Level.SEVERE, "Failed to connect to SQLite database!", e);
+            throw new IllegalStateException("Could not initialize SQLite", e);
         }
     }
 
@@ -76,15 +78,20 @@ public class DatabaseManager {
             String host = plugin.getMainConfigManager().getDatabaseHost();
             int port = plugin.getMainConfigManager().getDatabasePort();
             String database = plugin.getMainConfigManager().getDatabaseName();
+            if (host == null || !host.matches("[a-zA-Z0-9._:-]+|\\[[0-9a-fA-F:]+\\]") || port < 1 || port > 65535
+                    || database == null || !database.matches("[\\p{L}0-9_$-]{1,64}"))
+                throw new IllegalArgumentException("Invalid MySQL hostname, port or database name");
             String username = plugin.getMainConfigManager().getDatabaseUsername();
             String password = plugin.getMainConfigManager().getDatabasePassword();
 
             HikariConfig config = new HikariConfig();
             config.setPoolName("MaxClans-MySQL-Pool");
             config.setDriverClassName("com.mysql.cj.jdbc.Driver");
-            String url = "jdbc:mysql://" + host + ":" + port + "/" + database
-                    + "?useSSL=false&autoReconnect=true&useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true";
-            config.setJdbcUrl(url);
+            config.setJdbcUrl("jdbc:mysql://" + host + ":" + port + "/" + database);
+            config.addDataSourceProperty("sslMode", plugin.getMainConfigManager().getConfigFile()
+                    .getString("database.ssl-mode", "PREFERRED"));
+            config.addDataSourceProperty("connectTimeout", "5000");
+            config.addDataSourceProperty("socketTimeout", "15000");
             config.setUsername(username);
             config.setPassword(password);
 
@@ -93,9 +100,9 @@ public class DatabaseManager {
             int minIdle = (fileConfig != null) ? fileConfig.getInt("database.pool.minimum-idle", 2) : 2;
             long timeout = (fileConfig != null) ? fileConfig.getLong("database.pool.connection-timeout", 10000L) : 10000L;
 
-            config.setMaximumPoolSize(Math.max(2, maxPoolSize));
-            config.setMinimumIdle(Math.max(1, minIdle));
-            config.setConnectionTimeout(Math.max(1000L, timeout));
+            config.setMaximumPoolSize(Math.clamp(maxPoolSize, 1, 64));
+            config.setMinimumIdle(Math.clamp(minIdle, 0, config.getMaximumPoolSize()));
+            config.setConnectionTimeout(Math.clamp(timeout, 1000L, 30000L));
             config.setIdleTimeout(600000);
             config.setMaxLifetime(1800000);
 
@@ -107,9 +114,7 @@ public class DatabaseManager {
             dataSource = new HikariDataSource(config);
             plugin.getLogger().info("MySQL HikariCP database pool connected successfully.");
         } catch (Exception e) {
-            plugin.getLogger().log(Level.SEVERE, "Failed to connect to MySQL database! Falling back to SQLite.", e);
-            type = DatabaseType.SQLITE;
-            connectSQLite();
+            throw new IllegalStateException("Could not open the configured MySQL database", e);
         }
     }
 
@@ -162,7 +167,7 @@ public class DatabaseManager {
 
             stmt.executeUpdate("CREATE TABLE IF NOT EXISTS clan_chests ("
                     + "clan_name VARCHAR(64) PRIMARY KEY,"
-                    + "inventory_data TEXT NOT NULL,"
+                    + "inventory_data " + (type == DatabaseType.MYSQL ? "LONGTEXT" : "TEXT") + " NOT NULL,"
                     + "updated_at BIGINT NOT NULL,"
                     + "FOREIGN KEY (clan_name) REFERENCES clans(name) ON DELETE CASCADE"
                     + ")" + engine);
@@ -184,81 +189,94 @@ public class DatabaseManager {
                     + "FOREIGN KEY (clan_name) REFERENCES clans(name) ON DELETE CASCADE"
                     + ")" + engine);
 
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN level INT DEFAULT 1");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN exp INT DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN bank_balance DOUBLE DEFAULT 0.0");
-            } catch (SQLException ignored) {
-            }
-
-            try {
-                stmt.executeUpdate("ALTER TABLE clan_players ADD COLUMN joined_at BIGINT DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN open_join BOOLEAN DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN ally_damage BOOLEAN DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN member_invites BOOLEAN DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN visible_in_list BOOLEAN DEFAULT 1");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN public_home BOOLEAN DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN spy_chat BOOLEAN DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN kills INT DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN deaths INT DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN rival_kills INT DEFAULT 0");
-            } catch (SQLException ignored) {
-            }
-            try {
-                stmt.executeUpdate("ALTER TABLE clans ADD COLUMN display_name VARCHAR(255) DEFAULT NULL");
-            } catch (SQLException ignored) {
-            }
+            addColumn(conn, "clans", "level", "INT DEFAULT 1");
+            addColumn(conn, "clans", "exp", "INT DEFAULT 0");
+            addColumn(conn, "clans", "bank_balance", "DOUBLE DEFAULT 0.0");
+            addColumn(conn, "clan_players", "joined_at", "BIGINT DEFAULT 0");
+            addColumn(conn, "clans", "open_join", "BOOLEAN DEFAULT 0");
+            addColumn(conn, "clans", "ally_damage", "BOOLEAN DEFAULT 0");
+            addColumn(conn, "clans", "member_invites", "BOOLEAN DEFAULT 0");
+            addColumn(conn, "clans", "visible_in_list", "BOOLEAN DEFAULT 1");
+            addColumn(conn, "clans", "public_home", "BOOLEAN DEFAULT 0");
+            addColumn(conn, "clans", "spy_chat", "BOOLEAN DEFAULT 0");
+            addColumn(conn, "clans", "kills", "INT DEFAULT 0");
+            addColumn(conn, "clans", "deaths", "INT DEFAULT 0");
+            addColumn(conn, "clans", "rival_kills", "INT DEFAULT 0");
+            addColumn(conn, "clans", "display_name", "VARCHAR(255) DEFAULT NULL");
             if (type == DatabaseType.MYSQL) {
-                try {
-                    stmt.executeUpdate("ALTER TABLE clans MODIFY COLUMN tag VARCHAR(64) NOT NULL");
-                } catch (SQLException ignored) {
-                }
+                widenColumn(conn, "clans", "tag", 64, "VARCHAR(64) NOT NULL");
+                widenColumn(conn, "clan_chests", "inventory_data", 16777215, "LONGTEXT NOT NULL");
+            }
+            stmt.executeUpdate("CREATE TABLE IF NOT EXISTS clan_bank_transfers ("
+                    + "clan_name VARCHAR(64) PRIMARY KEY, id VARCHAR(36) NOT NULL UNIQUE, player_uuid VARCHAR(36) NOT NULL,"
+                    + "amount DOUBLE NOT NULL, withdrawal BOOLEAN NOT NULL, created_at BIGINT NOT NULL,"
+                    + "FOREIGN KEY (clan_name) REFERENCES clans(name))" + engine);
+            if (type == DatabaseType.SQLITE) {
+                stmt.executeUpdate("CREATE INDEX IF NOT EXISTS idx_players_clan ON clan_players(clan_name)");
             }
 
             plugin.getLogger().info("Database tables created/verified successfully.");
         } catch (SQLException e) {
-            plugin.getLogger().log(Level.SEVERE, "Failed to create database tables!", e);
+            throw new IllegalStateException("Could not prepare clan tables", e);
+        }
+    }
+
+    private void addColumn(Connection conn, String table, String column, String definition) throws SQLException {
+        try (ResultSet found = conn.getMetaData().getColumns(conn.getCatalog(), null, table, column)) {
+            if (found.next()) return;
+        }
+        try (Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+        }
+    }
+
+    private void widenColumn(Connection conn, String table, String column, int minimum, String definition) throws SQLException {
+        try (ResultSet found = conn.getMetaData().getColumns(conn.getCatalog(), null, table, column)) {
+            if (!found.next() || found.getInt("COLUMN_SIZE") >= minimum) return;
+        }
+        try (Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("ALTER TABLE " + table + " MODIFY COLUMN " + column + " " + definition);
+        }
+    }
+
+    @FunctionalInterface
+    interface SqlWork<T> {
+        T execute(Connection connection) throws SQLException;
+    }
+
+    <T> T transaction(SqlWork<T> work) throws SQLException {
+        try (Connection connection = getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                T result = work.execute(connection);
+                connection.commit();
+                return result;
+            } catch (SQLException | RuntimeException failure) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+                throw failure;
+            }
         }
     }
 
     public Connection getConnection() throws SQLException {
-        if (dataSource == null || dataSource.isClosed()) {
-            initialize();
+        HikariDataSource pool = dataSource;
+        if (pool == null || pool.isClosed()) {
+            throw new SQLException("MaxClans database pool is closed");
         }
-        return dataSource.getConnection();
+        Connection connection = pool.getConnection();
+        // The pool proxy can be open while the physical driver connection has already closed.
+        try {
+            if (!connection.unwrap(Connection.class).isClosed()) return connection;
+        } catch (SQLException checkFailed) {
+            pool.evictConnection(connection);
+            throw checkFailed;
+        }
+        pool.evictConnection(connection);
+        return pool.getConnection();
     }
 
     public void close() {

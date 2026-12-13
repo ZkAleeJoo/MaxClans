@@ -27,19 +27,19 @@ public class ExpAdminSubCommand extends SubCommand {
 
     @Override
     public void execute(CommandSender sender, String[] args) {
-        if (args.length < 4) {
-            sender.sendMessage(MessageUtils.toComponent(
+        if (args.length < 3 || (!args[1].equalsIgnoreCase("resetexp") && args.length < 4)) {
+            MessageUtils.send(sender, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("usage-admin", "&cUsage: /clan admin <addexp|setlevel|resetexp> <clan> <amount>")));
             return;
         }
 
-        String action = args[1].toLowerCase();
+        String action = args[1].toLowerCase(java.util.Locale.ROOT);
         String clanName = args[2];
         Clan clan = plugin.getClanManager().getClanByName(clanName);
 
         if (clan == null) {
-            sender.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(sender, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("clan-not-exists", "&cThat clan no longer exists.")));
             return;
@@ -50,14 +50,15 @@ public class ExpAdminSubCommand extends SubCommand {
                 int amount;
                 try {
                     amount = Integer.parseInt(args[3]);
+                    if (amount <= 0) throw new NumberFormatException();
                 } catch (NumberFormatException e) {
-                    sender.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(sender, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                     .getMessage("admin-invalid-amount", "&cInvalid amount.")));
                     return;
                 }
                 plugin.getClanLevelManager().addExp(clan, amount, "Admin", null);
-                sender.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(sender, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                 .getMessage("admin-exp-added", "&aAdded &e{amount}&a Clan EXP to clan &f{clan}&a.")
                                 .replace("{amount}", String.valueOf(amount))
@@ -67,16 +68,19 @@ public class ExpAdminSubCommand extends SubCommand {
                 int lvl;
                 try {
                     lvl = Integer.parseInt(args[3]);
+                    if (lvl < 1 || lvl > plugin.getClanLevelManager().getMaxLevel()) throw new NumberFormatException();
                 } catch (NumberFormatException e) {
-                    sender.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(sender, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                     .getMessage("admin-invalid-level", "&cInvalid level.")));
                     return;
                 }
-                clan.setLevel(lvl);
-                clan.setExp(0);
-                plugin.getClanStorage().updateClan(clan);
-                sender.sendMessage(MessageUtils.toComponent(
+                synchronized (clan) {
+                    clan.setLevel(lvl);
+                    clan.setExp(0);
+                    plugin.getClanStorage().updateClan(clan);
+                }
+                MessageUtils.send(sender, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                 .getMessage("admin-level-set", "&aClan &f{clan}&a level has been set to &e{level}&a.")
                                 .replace("{clan}", clan.getName())
@@ -85,12 +89,12 @@ public class ExpAdminSubCommand extends SubCommand {
             case "resetexp" -> {
                 clan.setExp(0);
                 plugin.getClanStorage().updateClan(clan);
-                sender.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(sender, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                 .getMessage("admin-exp-reset", "&aClan &f{clan}&a EXP has been reset.")
                                 .replace("{clan}", clan.getName())));
             }
-            default -> sender.sendMessage(MessageUtils.toComponent(
+            default -> MessageUtils.send(sender, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("admin-unknown-action", "&cUnknown action. Use addexp, setlevel, or resetexp.")));
         }

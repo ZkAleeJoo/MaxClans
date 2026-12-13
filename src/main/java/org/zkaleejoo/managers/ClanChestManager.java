@@ -3,63 +3,39 @@ package org.zkaleejoo.managers;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.*;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.util.io.BukkitObjectInputStream;
-import org.jetbrains.annotations.Nullable;
 import org.zkaleejoo.MaxClans;
+import org.zkaleejoo.database.ChestContents;
 import org.zkaleejoo.models.Clan;
 import org.zkaleejoo.utils.FoliaCompat;
 import org.zkaleejoo.utils.MessageUtils;
 import org.zkaleejoo.utils.SoundUtils;
 
-import java.io.ByteArrayInputStream;
-import java.util.ArrayList;
-import java.util.Base64;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
-@SuppressWarnings("null")
-public class ClanChestManager implements Listener {
-
+public final class ClanChestManager implements Listener {
     private final MaxClans plugin;
-    private final Map<String, Inventory> activeInventories = new ConcurrentHashMap<>();
-    private final Map<String, CompletableFuture<Inventory>> loadingChests = new ConcurrentHashMap<>();
+    private final Map<Clan, Session> sessions = new HashMap<>();
 
-    public static class ClanChestHolder implements InventoryHolder {
-        private final String clanName;
-        private Inventory inventory;
-        private volatile boolean purged = false;
-
-        public ClanChestHolder(String clanName) {
-            this.clanName = clanName;
+    private static final class Session implements InventoryHolder {
+        final Clan clan;
+        final CompletableFuture<String> contents;
+        final Set<UUID> viewers = new HashSet<>();
+        Inventory inventory;
+        boolean saveScheduled;
+        boolean encodingFailed;
+        Session(Clan clan, CompletableFuture<String> contents) {
+            this.clan = clan;
+            this.contents = contents;
         }
-
-        public String getClanName() {
-            return clanName;
-        }
-
-        public boolean isPurged() {
-            return purged;
-        }
-
-        public void setPurged(boolean purged) {
-            this.purged = purged;
-        }
-
-        @Override
-        public Inventory getInventory() {
-            return inventory;
-        }
-
-        public void setInventory(Inventory inventory) {
-            this.inventory = inventory;
-        }
+        @Override public Inventory getInventory() { return inventory; }
     }
 
     public ClanChestManager(MaxClans plugin) {
@@ -67,243 +43,143 @@ public class ClanChestManager implements Listener {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
+    private boolean allowed(Player player, Clan clan) {
+        return player.isOnline() && player.hasPermission("maxclans.command.chest")
+                && plugin.getClanManager().getClanByPlayer(player.getUniqueId()) == clan
+                && clan.isActive() && plugin.getClanLevelManager().hasChestAccess(clan.getLevel());
+    }
+
     public void openChest(Player player, Clan clan) {
-        if (clan == null)
-            return;
-
-        ClanLevelManager levelManager = plugin.getClanLevelManager();
-        if (levelManager != null && !levelManager.hasChestAccess(clan.getLevel())) {
-            player.sendMessage(MessageUtils.toComponent(
-                    plugin.getMainConfigManager().getPrefix()
-                            + plugin.getMainConfigManager().getMessage("chest-locked",
-                                    "&cThe shared clan chest unlocks at Clan &eLevel 3&c. Current level: &e{level}")
-                                    .replace("{level}", String.valueOf(clan.getLevel()))));
-            SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
+        if (clan == null) return;
+        if (!allowed(player, clan)) {
+            MessageUtils.sendMessage(player, plugin.getMainConfigManager().getMessage("chest-locked")
+                    .replace("{level}", String.valueOf(clan.getLevel())));
             return;
         }
-
-        String key = clan.getName().toLowerCase();
-        Inventory existing = activeInventories.get(key);
-        if (existing != null) {
-            SoundUtils.playSound(player, "BLOCK_CHEST_OPEN", 0.9f, 1.0f);
-            player.openInventory(existing);
-            return;
+        Session session;
+        UUID id = player.getUniqueId();
+        synchronized (sessions) {
+            session = sessions.computeIfAbsent(clan, c -> new Session(c, plugin.getClanStorage().loadClanChest(c.getName())));
+            if (session.viewers.contains(id)) return;
+            if (FoliaCompat.isFolia() && !session.viewers.isEmpty()) {
+                MessageUtils.sendMessage(player, plugin.getMainConfigManager().getMessage("chest-busy"));
+                return;
+            }
+            session.viewers.add(id);
         }
-
-        getOrLoadChestAsync(clan, levelManager).thenAccept(inv -> {
+        session.contents.whenComplete((data, error) -> {
+            if (!plugin.isEnabled()) return;
             FoliaCompat.runForEntity(plugin, player, () -> {
-                if (!player.isOnline()) {
-                    return;
-                }
-                if (plugin.getClanManager() != null && plugin.getClanManager().getClanByName(clan.getName()) == null) {
-                    return;
-                }
-                SoundUtils.playSound(player, "BLOCK_CHEST_OPEN", 0.9f, 1.0f);
-                player.openInventory(inv);
-            });
-        }).exceptionally(ex -> {
-            plugin.getLogger()
-                    .warning("Failed to reactively load clan chest for " + clan.getName() + ": " + ex.getMessage());
-            return null;
-        });
-    }
-
-    public void preloadChest(Clan clan) {
-        if (clan == null)
-            return;
-        ClanLevelManager levelManager = plugin.getClanLevelManager();
-        if (levelManager != null && !levelManager.hasChestAccess(clan.getLevel())) {
-            return;
-        }
-        String key = clan.getName().toLowerCase();
-        if (!activeInventories.containsKey(key) && !loadingChests.containsKey(key)) {
-            getOrLoadChestAsync(clan, levelManager);
-        }
-    }
-
-    public CompletableFuture<Inventory> getOrLoadChestAsync(Clan clan, @Nullable ClanLevelManager levelManager) {
-        String key = clan.getName().toLowerCase();
-        Inventory cached = activeInventories.get(key);
-        if (cached != null) {
-            return CompletableFuture.completedFuture(cached);
-        }
-
-        return loadingChests.computeIfAbsent(key, k -> {
-            CompletableFuture<Inventory> future = new CompletableFuture<>();
-            FoliaCompat.runAsync(plugin, () -> {
-                try {
-                    String serialized = plugin.getClanStorage().loadClanChest(clan.getName());
-                    ItemStack[] items = (serialized != null && !serialized.trim().isEmpty())
-                            ? deserializeItems(serialized)
-                            : new ItemStack[0];
-
-                    FoliaCompat.runGlobal(plugin, () -> {
-                        try {
-                            Inventory existing = activeInventories.get(key);
-                            if (existing != null) {
-                                future.complete(existing);
-                                return;
-                            }
-
-                            int rows = levelManager != null ? levelManager.getChestRows(clan.getLevel()) : 3;
-                            int size = Math.max(9, Math.min(54, rows * 9));
-                            ClanChestHolder holder = new ClanChestHolder(clan.getName());
-                            String title = plugin.getMainConfigManager()
-                                    .getMessage("chest-title", "&#7DD3FC&lClan Chest &#94A3B8- &f{clan}")
-                                    .replace("{clan}", clan.getName());
-                            Inventory inv = Bukkit.createInventory(holder, size, MessageUtils.toComponent(title));
-                            holder.setInventory(inv);
-
-                            if (items != null) {
-                                for (int i = 0; i < Math.min(items.length, size); i++) {
-                                    inv.setItem(i, items[i]);
-                                }
-                            }
-                            activeInventories.put(key, inv);
-                            future.complete(inv);
-                        } catch (Throwable t) {
-                            future.completeExceptionally(t);
-                        } finally {
-                            loadingChests.remove(key);
+                synchronized (sessions) {
+                    if (sessions.get(clan) != session || !allowed(player, clan)) {
+                        release(session, id);
+                        return;
+                    }
+                    try {
+                        if (error != null) throw new IllegalStateException("Chest load failed", error);
+                        if (session.inventory == null) {
+                            ItemStack[] items = ChestContents.decode(data);
+                            int used = items.length;
+                            while (used > 0 && (items[used - 1] == null || items[used - 1].getType().isAir())) used--;
+                            int rows = Math.clamp(plugin.getClanLevelManager().getChestRows(clan.getLevel()), 1, 6);
+                            int size = Math.max(rows * 9, ((used + 8) / 9) * 9);
+                            String title = plugin.getMainConfigManager().getMessage("chest-title").replace("{clan}", clan.getName());
+                            session.inventory = Bukkit.createInventory(session, size, MessageUtils.toLegacy(title));
+                            for (int i = 0; i < used; i++) session.inventory.setItem(i, items[i]);
                         }
-                    });
-                } catch (Throwable t) {
-                    loadingChests.remove(key);
-                    future.completeExceptionally(t);
+                        if (player.openInventory(session.inventory) == null) release(session, id);
+                        else SoundUtils.playSound(player, "BLOCK_CHEST_OPEN", 0.9f, 1f);
+                    } catch (Exception failure) {
+                        release(session, id);
+                        plugin.getLogger().log(Level.SEVERE, "Could not open chest for " + clan.getName(), failure);
+                        MessageUtils.sendMessage(player, plugin.getMainConfigManager().getMessage("chest-unavailable"));
+                    }
                 }
-            });
-            return future;
+            }, () -> release(session, id));
         });
     }
 
-    public void purgeClanChest(String clanName) {
-        if (clanName == null) {
-            return;
+    private void release(Session session, UUID viewer) {
+        synchronized (sessions) {
+            session.viewers.remove(viewer);
+            if (session.viewers.isEmpty() && !session.encodingFailed) sessions.remove(session.clan, session);
         }
-        String key = clanName.toLowerCase();
-        loadingChests.remove(key);
-        Inventory inv = activeInventories.remove(key);
-        if (inv != null) {
-            if (inv.getHolder() instanceof ClanChestHolder holder) {
-                holder.setPurged(true);
-            }
-            for (org.bukkit.entity.HumanEntity viewer : new ArrayList<>(inv.getViewers())) {
-                FoliaCompat.runForEntity(plugin, viewer, viewer::closeInventory);
+    }
+
+    private void guard(InventoryInteractEvent event) {
+        if (!(event.getInventory().getHolder() instanceof Session session) || !(event.getWhoClicked() instanceof Player player)) return;
+        synchronized (sessions) {
+            if (sessions.get(session.clan) != session || !session.viewers.contains(player.getUniqueId()) || !allowed(player, session.clan)) {
+                event.setCancelled(true);
+                FoliaCompat.runForEntity(plugin, player, () -> {
+                    if (player.getOpenInventory().getTopInventory() == session.inventory) player.closeInventory();
+                });
+            } else if (!session.saveScheduled && !event.isCancelled()) {
+                session.saveScheduled = true;
+                FoliaCompat.runForEntity(plugin, player, () -> {
+                    synchronized (sessions) {
+                        session.saveScheduled = false;
+                        if (sessions.get(session.clan) == session) save(session);
+                    }
+                });
             }
         }
     }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onClick(InventoryClickEvent event) { guard(event); }
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onDrag(InventoryDragEvent event) { guard(event); }
 
     @EventHandler
-    public void onInventoryClose(InventoryCloseEvent event) {
-        Inventory top = event.getView().getTopInventory();
-        if (top.getHolder() instanceof ClanChestHolder holder) {
-            if (holder.isPurged()) {
-                return;
-            }
-
-            String clanName = holder.getClanName();
-            if (clanName == null)
-                return;
-
-            if (plugin.getClanManager() != null && plugin.getClanManager().getClanByName(clanName) == null) {
-                activeInventories.remove(clanName.toLowerCase());
-                return;
-            }
-
-            String serialized = serializeItems(top.getContents());
-            if (serialized != null) {
-                if (!plugin.isEnabled()) {
-                    plugin.getClanStorage().saveClanChestSync(clanName, serialized);
-                } else {
-                    plugin.getClanStorage().saveClanChest(clanName, serialized);
+    public void onClose(InventoryCloseEvent event) {
+        if (event.getInventory().getHolder() instanceof Session session) {
+            synchronized (sessions) {
+                if (sessions.get(session.clan) == session) {
+                    save(session);
+                    release(session, event.getPlayer().getUniqueId());
                 }
             }
+        }
+    }
 
-            if (top.getViewers().size() <= 1) {
-                activeInventories.remove(clanName.toLowerCase());
+    private void save(Session session) {
+        try {
+            plugin.getClanStorage().saveClanChest(session.clan.getName(), ChestContents.encode(session.inventory.getContents()));
+            session.encodingFailed = false;
+        } catch (Exception failure) {
+            session.encodingFailed = true;
+            plugin.getLogger().log(Level.SEVERE, "Could not save chest for " + session.clan.getName(), failure);
+        }
+    }
+
+    public void purgeClanChest(String name) {
+        Session session;
+        synchronized (sessions) {
+            session = sessions.remove(plugin.getClanManager().getClanByName(name));
+            if (session == null) return;
+            for (UUID id : session.viewers) {
+                Player viewer = Bukkit.getPlayer(id);
+                if (viewer != null) FoliaCompat.runForEntity(plugin, viewer, () -> {
+                    if (viewer.getOpenInventory().getTopInventory() == session.inventory) viewer.closeInventory();
+                });
             }
         }
     }
 
     public void saveAll() {
-        Map<String, Inventory> snapshot = new HashMap<>(activeInventories);
-
-        for (Inventory inv : snapshot.values()) {
-            for (org.bukkit.entity.HumanEntity viewer : new ArrayList<>(inv.getViewers())) {
-                try {
-                    viewer.closeInventory();
-                } catch (Throwable ignored) {
+        synchronized (sessions) {
+            for (Session session : List.copyOf(sessions.values())) {
+                if (session.inventory == null) continue;
+                // Folia closes inventories on their owner thread. Never inspect their contents from the global region.
+                if (!FoliaCompat.isFolia()) {
+                    save(session);
+                    for (var viewer : List.copyOf(session.inventory.getViewers())) viewer.closeInventory();
+                } else if (session.encodingFailed || session.saveScheduled) {
+                    plugin.getLogger().warning("Unconfirmed final chest snapshot for " + session.clan.getName());
                 }
             }
-        }
-
-        for (Map.Entry<String, Inventory> entry : snapshot.entrySet()) {
-            Inventory inv = entry.getValue();
-            String clanName = entry.getKey();
-            if (inv.getHolder() instanceof ClanChestHolder holder) {
-                if (holder.isPurged()) {
-                    continue;
-                }
-                if (holder.getClanName() != null) {
-                    clanName = holder.getClanName();
-                }
-            }
-            if (plugin.getClanManager() != null && plugin.getClanManager().getClanByName(clanName) == null) {
-                continue;
-            }
-            String serialized = serializeItems(inv.getContents());
-            if (serialized != null) {
-                plugin.getClanStorage().saveClanChestSync(clanName, serialized);
-            }
-        }
-        activeInventories.clear();
-    }
-
-    private String serializeItems(ItemStack[] items) {
-        if (items == null)
-            return "";
-        try {
-            byte[] bytes = ItemStack.serializeItemsAsBytes(items);
-            return Base64.getEncoder().encodeToString(bytes);
-        } catch (Exception e) {
-            plugin.getLogger().warning("Failed to serialize clan chest inventory: " + e.getMessage());
-            return null;
-        }
-    }
-
-    private ItemStack[] deserializeItems(String data) {
-        if (data == null || data.trim().isEmpty())
-            return new ItemStack[0];
-        try {
-            byte[] bytes = Base64.getMimeDecoder().decode(data);
-            return deserializeBytes(bytes);
-        } catch (Exception e) {
-            plugin.getLogger().warning("Failed to deserialize clan chest inventory: " + e.getMessage());
-            return new ItemStack[0];
-        }
-    }
-
-    private ItemStack[] deserializeBytes(byte[] bytes) throws Exception {
-        if (bytes.length >= 2 && bytes[0] == (byte) 0xAC && bytes[1] == (byte) 0xED) {
-            return deserializeLegacyItems(bytes);
-        }
-        try {
-            return ItemStack.deserializeItemsFromBytes(bytes);
-        } catch (Exception e) {
-            return deserializeLegacyItems(bytes);
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    private ItemStack[] deserializeLegacyItems(byte[] bytes) throws Exception {
-        try (ByteArrayInputStream inputStream = new ByteArrayInputStream(bytes);
-                BukkitObjectInputStream dataInput = new BukkitObjectInputStream(inputStream)) {
-            int length = dataInput.readInt();
-            ItemStack[] items = new ItemStack[length];
-            for (int i = 0; i < length; i++) {
-                items[i] = (ItemStack) dataInput.readObject();
-            }
-            return items;
+            sessions.clear();
         }
     }
 }

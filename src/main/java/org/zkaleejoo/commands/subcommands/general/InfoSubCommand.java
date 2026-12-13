@@ -25,7 +25,7 @@ public class InfoSubCommand extends SubCommand {
         if (clan != null) {
             plugin.getMenuBuilder().openMenu(player, "info", clan);
         } else {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("not-in-clan", "&cYou are not in a clan.")));
         }

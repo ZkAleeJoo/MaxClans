@@ -8,6 +8,8 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.ClickType;
+import org.zkaleejoo.utils.FoliaCompat;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
@@ -68,7 +70,21 @@ public class MenuListener implements Listener {
         if (slot < 0 || slot >= topInventory.getSize())
             return;
 
-        ItemStack currentItem = event.getCurrentItem();
+        if (event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
+        boolean rightClick = event.isRightClick();
+        FoliaCompat.runForEntity(plugin, player, () -> {
+            if (player.getOpenInventory().getTopInventory() != topInventory) return;
+            Clan current = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
+            if (current != holder.getViewerClan() || !plugin.getMenuBuilder().canOpen(player, holder.getMenuId(), current)) {
+                player.closeInventory();
+                return;
+            }
+            click(player, holder, topInventory, slot, rightClick);
+        });
+    }
+
+    private void click(Player player, ClanMenuHolder holder, Inventory topInventory, int slot, boolean rightClick) {
+        ItemStack currentItem = topInventory.getItem(slot);
         if (currentItem == null || currentItem.getType().isAir())
             return;
 
@@ -81,7 +97,7 @@ public class MenuListener implements Listener {
             if (targetClan != null) {
                 if (!player.hasPermission("maxclans.command.request")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -106,7 +122,7 @@ public class MenuListener implements Listener {
         if (action == null || action.isEmpty())
             return;
 
-        if (event.isRightClick() && (action.equalsIgnoreCase("action:cycle_member_sort")
+        if (rightClick && (action.equalsIgnoreCase("action:cycle_member_sort")
                 || action.equalsIgnoreCase("action:member_sort_next"))) {
             action = "action:member_sort_prev";
         }
@@ -127,7 +143,8 @@ public class MenuListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInventoryClose(InventoryCloseEvent event) {
-        if (ClanMenuHolder.isClanMenu(event.getInventory())) {
+        if (event.getInventory().getHolder() instanceof ClanMenuHolder holder) {
+            holder.cancelRefresh();
             if (event.getPlayer() instanceof Player player) {
                 ItemStack cursor = player.getItemOnCursor();
                 if (plugin.getMenuBuilder().isClanMenuItem(cursor)) {
@@ -169,17 +186,32 @@ public class MenuListener implements Listener {
         }
     }
 
+    private static final java.util.regex.Pattern TOKEN = java.util.regex.Pattern.compile("%[\\w]+%|\\{[\\w]+}");
+
+    private String consoleCommand(String template, Player player, Clan clan) {
+        if (template.isBlank() || template.indexOf('\n') >= 0 || template.indexOf('\r') >= 0) return null;
+        var matcher = TOKEN.matcher(template);
+        StringBuilder result = new StringBuilder();
+        while (matcher.find()) {
+            if (template.substring(0, matcher.start()).indexOf(' ') < 0) return null;
+            String value = plugin.getMenuBuilder().replacePlaceholders(matcher.group(), player, clan);
+            if (!value.matches("[A-Za-z0-9_.:+-]+")) return null;
+            matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(value));
+        }
+        return matcher.appendTail(result).toString();
+    }
+
     private void handleAction(Player player, String action, ClanMenuHolder holder, boolean hasCustomSound) {
         ClanManager clanManager = plugin.getClanManager();
         Clan clan = clanManager.getClanByPlayer(player.getUniqueId());
 
-        String lowerAction = action.toLowerCase();
+        String lowerAction = action.toLowerCase(java.util.Locale.ROOT);
 
         switch (lowerAction) {
             case "open:create" -> {
                 if (!player.hasPermission("maxclans.command.create")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -192,7 +224,7 @@ public class MenuListener implements Listener {
             case "open:clan_list", "open:clans" -> {
                 if (!player.hasPermission("maxclans.command.list")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -213,7 +245,7 @@ public class MenuListener implements Listener {
                 }
             }
             case "action:clan_page_next" -> {
-                int totalClans = clanManager.getAllClans().size();
+                int totalClans = plugin.getMenuBuilder().getVisibleClansFor(player).size();
                 List<Integer> clanSlots = plugin.getMainConfigManager().getMenusConfig()
                         .getIntegerList("menus.clan_list.clan_slots");
                 int itemsPerPage = clanSlots.isEmpty() ? 21 : clanSlots.size();
@@ -281,7 +313,7 @@ public class MenuListener implements Listener {
             case "open:top", "open:clan_top" -> {
                 if (!player.hasPermission("maxclans.command.top")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -366,7 +398,7 @@ public class MenuListener implements Listener {
             case "open:info" -> {
                 if (!player.hasPermission("maxclans.command.info")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -378,7 +410,7 @@ public class MenuListener implements Listener {
                     plugin.getMenuBuilder().openMenu(player, "info", clan);
                 } else {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                     .getMessage("not-in-clan", "&cYou are not in a clan.")));
                 }
@@ -386,7 +418,7 @@ public class MenuListener implements Listener {
             case "open:members" -> {
                 if (!player.hasPermission("maxclans.command.info")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -412,7 +444,7 @@ public class MenuListener implements Listener {
                         plugin.getMenuBuilder().openMenu(player, "settings", clan);
                     } else {
                         SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                        player.sendMessage(MessageUtils.toComponent(
+                        MessageUtils.send(player, MessageUtils.toComponent(
                                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                         .getMessage("only-leader-settings",
                                                 "&cOnly clan leaders and moderators can access clan settings.")));
@@ -433,7 +465,7 @@ public class MenuListener implements Listener {
                         plugin.getMenuBuilder().openMenu(player, "flags", clan);
                     } else {
                         SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                        player.sendMessage(MessageUtils.toComponent(
+                        MessageUtils.send(player, MessageUtils.toComponent(
                                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                         .getMessage("no-flag-permission",
                                                 "&cOnly clan leaders and moderators can modify clan flags.")));
@@ -445,7 +477,7 @@ public class MenuListener implements Listener {
             case "open:main" -> {
                 if (!player.hasPermission("maxclans.command.main")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -458,14 +490,14 @@ public class MenuListener implements Listener {
             case "action:create_clan" -> {
                 if (!player.hasPermission("maxclans.command.create")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
                 }
                 if (clan != null) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                     .getMessage("already-in-clan", "&cYou are already in a clan.")));
                     return;
@@ -473,14 +505,14 @@ public class MenuListener implements Listener {
                 if (!hasCustomSound)
                     SoundUtils.playSound(player, "ENTITY_EXPERIENCE_ORB_PICKUP", 1.0f, 1.2f);
                 player.closeInventory();
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix()
                                 + plugin.getMainConfigManager().getMessage("type-clan-name",
                                         "&eType the clan name in chat. Type &c'cancel' &eto cancel.")));
                 clanManager.addPendingCreation(player.getUniqueId());
             }
             case "action:toggle_ff" -> {
-                if (clan != null) {
+                if (clan != null && player.hasPermission("maxclans.command.flags")) {
                     boolean success = clanManager.toggleFlag(clan, ClanFlag.FRIENDLY_FIRE, player);
                     if (success) {
                         if (!hasCustomSound)
@@ -497,7 +529,7 @@ public class MenuListener implements Listener {
             case "action:disband" -> {
                 if (!player.hasPermission("maxclans.command.disband")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -515,7 +547,7 @@ public class MenuListener implements Listener {
             case "action:confirm_disband" -> {
                 if (!player.hasPermission("maxclans.command.disband")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -533,7 +565,7 @@ public class MenuListener implements Listener {
             case "action:leave" -> {
                 if (!player.hasPermission("maxclans.command.leave")) {
                     SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix()
                                     + plugin.getMainConfigManager().getNoPermission()));
                     return;
@@ -562,7 +594,7 @@ public class MenuListener implements Listener {
                 } else if (lowerAction.startsWith("action:toggle_flag:")) {
                     String flagKey = action.substring("action:toggle_flag:".length()).trim();
                     ClanFlag flag = ClanFlag.fromKey(flagKey);
-                    if (clan != null && flag != null) {
+                    if (clan != null && flag != null && player.hasPermission("maxclans.command.flags")) {
                         boolean success = clanManager.toggleFlag(clan, flag, player);
                         if (success) {
                             if (!hasCustomSound)
@@ -578,7 +610,7 @@ public class MenuListener implements Listener {
                 } else if (lowerAction.startsWith("action:request_clan:")) {
                     if (!player.hasPermission("maxclans.command.request")) {
                         SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
-                        player.sendMessage(MessageUtils.toComponent(
+                        MessageUtils.send(player, MessageUtils.toComponent(
                                 plugin.getMainConfigManager().getPrefix()
                                         + plugin.getMainConfigManager().getNoPermission()));
                         return;
@@ -598,11 +630,13 @@ public class MenuListener implements Listener {
                     player.closeInventory();
                     player.performCommand(cmd);
                 } else if (lowerAction.startsWith("console_command:")) {
-                    String cmd = plugin.getMenuBuilder().replacePlaceholders(action.substring(16).trim(), player, clan);
+                    String cmd = consoleCommand(action.substring(16).trim(), player, clan);
+                    if (cmd == null) return;
                     if (cmd.startsWith("/"))
                         cmd = cmd.substring(1);
                     player.closeInventory();
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+                    String command = cmd;
+                    FoliaCompat.runGlobal(plugin, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command));
                 }
             }
         }

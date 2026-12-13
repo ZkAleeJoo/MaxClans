@@ -29,7 +29,7 @@ public class QuestsSubCommand extends SubCommand {
         Player player = (Player) sender;
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;
@@ -37,7 +37,7 @@ public class QuestsSubCommand extends SubCommand {
 
         ClanQuestManager qm = plugin.getClanQuestManager();
         if (qm == null || !qm.isEnabled()) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("quests-disabled", "&cThe clan quest system is currently disabled.")));
             return;
@@ -58,12 +58,12 @@ public class QuestsSubCommand extends SubCommand {
         String footer = plugin.getMainConfigManager().getMessage("quests-footer",
                 "&#94A3B8&m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
 
-        player.sendMessage(MessageUtils.toComponent(header));
-        player.sendMessage(MessageUtils.toComponent(subtitle));
-        player.sendMessage(MessageUtils.toComponent(""));
+        MessageUtils.send(player, MessageUtils.toComponent(header));
+        MessageUtils.send(player, MessageUtils.toComponent(subtitle));
+        MessageUtils.send(player, MessageUtils.toComponent(""));
 
         if (dailyQuests.isEmpty()) {
-            player.sendMessage(MessageUtils.toComponent(emptyMsg));
+            MessageUtils.send(player, MessageUtils.toComponent(emptyMsg));
         } else {
             for (ClanQuest quest : dailyQuests) {
                 ClanQuestProgress progress = qm.getProgress(clan, quest);
@@ -74,14 +74,14 @@ public class QuestsSubCommand extends SubCommand {
                 String status = completed ? completedStatus : inProgressStatus;
                 String bar = buildProgressBar(current, req, 15);
 
-                player.sendMessage(MessageUtils.toComponent(" " + quest.getName() + " " + status));
-                player.sendMessage(MessageUtils.toComponent("  &7" + quest.getDescription()));
-                player.sendMessage(MessageUtils.toComponent("  &#94A3B8[" + bar + "&#94A3B8] &#F8FAFC" + Math.min(current, req) + "&#94A3B8/&#F8FAFC" + req + " &#94A3B8| &#FDE047+" + quest.getRewardExp() + " Clan EXP"));
-                player.sendMessage(MessageUtils.toComponent(""));
+                MessageUtils.send(player, MessageUtils.toComponent(" " + quest.getName() + " " + status));
+                MessageUtils.send(player, MessageUtils.toComponent("  &7" + quest.getDescription()));
+                MessageUtils.send(player, MessageUtils.toComponent("  &#94A3B8[" + bar + "&#94A3B8] &#F8FAFC" + Math.min(current, req) + "&#94A3B8/&#F8FAFC" + req + " &#94A3B8| &#FDE047+" + quest.getRewardExp() + " Clan EXP"));
+                MessageUtils.send(player, MessageUtils.toComponent(""));
             }
         }
 
-        player.sendMessage(MessageUtils.toComponent(footer));
+        MessageUtils.send(player, MessageUtils.toComponent(footer));
         SoundUtils.playSound(player, "ITEM_BOOK_PAGE_TURN", 0.9f, 1.2f);
     }
 

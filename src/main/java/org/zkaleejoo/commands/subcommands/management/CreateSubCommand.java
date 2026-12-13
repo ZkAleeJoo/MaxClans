@@ -28,7 +28,7 @@ public class CreateSubCommand extends SubCommand {
 
         String name = args[1];
         if (name.length() < 3 || name.length() > 16) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("invalid-length",
                                     "&cClan name must be between 3 and 16 characters.")));
@@ -36,14 +36,14 @@ public class CreateSubCommand extends SubCommand {
         }
 
         if (!name.matches("^[a-zA-Z0-9_]+$")) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("invalid-characters",
                                     "&cClan name can only contain letters, numbers, and underscores.")));
             return;
         }
 
-        String tag = name.substring(0, 3).toUpperCase();
+        String tag = name.substring(0, 3).toUpperCase(java.util.Locale.ROOT);
         plugin.getClanManager().createClan(player, name, tag);
     }
 }

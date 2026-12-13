@@ -95,7 +95,7 @@ public class ClanLevelManager {
             ConfigurationSection custom = monsters.getConfigurationSection("custom");
             if (custom != null) {
                 for (String mob : custom.getKeys(false)) {
-                    monsterExp.put(mob.toUpperCase(), custom.getInt(mob));
+                    monsterExp.put(mob.toUpperCase(java.util.Locale.ROOT), custom.getInt(mob));
                 }
             }
         }
@@ -111,7 +111,7 @@ public class ClanLevelManager {
             ConfigurationSection custom = mining.getConfigurationSection("custom");
             if (custom != null) {
                 for (String ore : custom.getKeys(false)) {
-                    miningExp.put(ore.toUpperCase(), custom.getInt(ore));
+                    miningExp.put(ore.toUpperCase(java.util.Locale.ROOT), custom.getInt(ore));
                 }
             }
         }
@@ -229,8 +229,8 @@ public class ClanLevelManager {
     }
 
     public int getMonsterExp(String entityType, boolean isBoss) {
-        if (entityType != null && monsterExp.containsKey(entityType.toUpperCase())) {
-            return monsterExp.get(entityType.toUpperCase());
+        if (entityType != null && monsterExp.containsKey(entityType.toUpperCase(java.util.Locale.ROOT))) {
+            return monsterExp.get(entityType.toUpperCase(java.util.Locale.ROOT));
         }
         return isBoss ? monsterBossExp : monsterDefaultExp;
     }
@@ -240,8 +240,8 @@ public class ClanLevelManager {
     }
 
     public int getMiningExp(String materialName) {
-        if (materialName != null && miningExp.containsKey(materialName.toUpperCase())) {
-            return miningExp.get(materialName.toUpperCase());
+        if (materialName != null && miningExp.containsKey(materialName.toUpperCase(java.util.Locale.ROOT))) {
+            return miningExp.get(materialName.toUpperCase(java.util.Locale.ROOT));
         }
         return miningDefaultExp;
     }
@@ -254,12 +254,12 @@ public class ClanLevelManager {
         if (clan == null || amount <= 0)
             return;
 
-        if (clan.getLevel() >= getMaxLevel()) {
-            return;
+        synchronized (clan) {
+            if (!clan.isActive() || clan.getLevel() >= getMaxLevel()) return;
+            clan.addExp(amount);
+            checkLevelUp(clan);
+            plugin.getClanStorage().updateClan(clan);
         }
-
-        clan.addExp(amount);
-
         if (contributor != null && contributor.isOnline()) {
             if (actionbarOnExp) {
                 String sourceFormatted = source != null ? source
@@ -268,23 +268,25 @@ public class ClanLevelManager {
                         "&#6EE7B7+{exp} Clan EXP &#94A3B8(&f{source}&#94A3B8)")
                         .replace("{exp}", String.valueOf(amount))
                         .replace("{source}", sourceFormatted);
-                contributor.sendActionBar(MessageUtils.toComponent(barMsg));
+                Runnable send = () -> {
+                    if (contributor.isOnline()) contributor.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
+                            MessageUtils.toBungee(MessageUtils.toComponent(barMsg)));
+                };
+                if (org.zkaleejoo.utils.FoliaCompat.owns(contributor)) send.run();
+                else org.zkaleejoo.utils.FoliaCompat.runForEntity(plugin, contributor, send);
             }
             if (expSound != null && !expSound.equalsIgnoreCase("none")) {
                 SoundUtils.playSound(contributor, expSound, 0.6f, 1.4f);
             }
         }
 
-        checkLevelUp(clan);
-        plugin.getClanStorage().updateClan(clan);
     }
 
-    public void checkLevelUp(Clan clan) {
+    private void checkLevelUp(Clan clan) {
         if (clan == null)
             return;
 
         int maxLvl = getMaxLevel();
-        boolean leveledUp = false;
 
         while (clan.getLevel() < maxLvl) {
             int nextLvl = clan.getLevel() + 1;
@@ -295,14 +297,10 @@ public class ClanLevelManager {
 
             clan.setExp(clan.getExp() - required);
             clan.setLevel(nextLvl);
-            leveledUp = true;
 
             broadcastLevelUp(clan, nextLvl);
         }
 
-        if (leveledUp) {
-            plugin.getClanStorage().updateClan(clan);
-        }
     }
 
     private void broadcastLevelUp(Clan clan, int newLevel) {
@@ -345,13 +343,13 @@ public class ClanLevelManager {
         for (UUID uuid : clan.getMembers().keySet()) {
             Player p = Bukkit.getPlayer(uuid);
             if (p != null && p.isOnline()) {
-                p.sendMessage(MessageUtils.toComponent(header));
-                p.sendMessage(MessageUtils.toComponent(prefix + announcement));
-                p.sendMessage(MessageUtils.toComponent(perksTitle));
+                MessageUtils.send(p, MessageUtils.toComponent(header));
+                MessageUtils.send(p, MessageUtils.toComponent(prefix + announcement));
+                MessageUtils.send(p, MessageUtils.toComponent(perksTitle));
                 for (String perk : perks) {
-                    p.sendMessage(MessageUtils.toComponent(" &#7DD3FC✦ " + perk));
+                    MessageUtils.send(p, MessageUtils.toComponent(" &#7DD3FC✦ " + perk));
                 }
-                p.sendMessage(MessageUtils.toComponent(footer));
+                MessageUtils.send(p, MessageUtils.toComponent(footer));
 
                 if (levelUpSound != null && !levelUpSound.equalsIgnoreCase("none")) {
                     SoundUtils.playSound(p, levelUpSound, 1.0f, 1.0f);

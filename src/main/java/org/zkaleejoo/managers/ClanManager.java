@@ -25,11 +25,11 @@ public class ClanManager {
     private final MaxClans plugin;
     private final ClanStorage storage;
 
-    private final Map<String, Clan> clans = new HashMap<>();
-    private final Map<UUID, String> playerClanMap = new HashMap<>();
-    private final Set<UUID> pendingCreations = new HashSet<>();
-    private final Map<UUID, String> pendingInvites = new HashMap<>();
-    private final Set<UUID> spyModeUsers = new HashSet<>();
+    private final Map<String, Clan> clans = new ConcurrentHashMap<>();
+    private final Map<UUID, String> playerClanMap = new ConcurrentHashMap<>();
+    private final Set<UUID> pendingCreations = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, String> pendingInvites = new ConcurrentHashMap<>();
+    private final Set<UUID> spyModeUsers = ConcurrentHashMap.newKeySet();
     private final Map<String, Set<String>> pendingAlliances = new ConcurrentHashMap<>();
 
     public ClanManager(MaxClans plugin, ClanStorage storage) {
@@ -59,32 +59,31 @@ public class ClanManager {
         }
     }
 
-    public void loadClans() {
+    public void loadClans(Map<String, Clan> loaded) {
         clans.clear();
         playerClanMap.clear();
 
-        Map<String, Clan> loaded = storage.loadAllClans();
         clans.putAll(loaded);
 
         for (Clan clan : clans.values()) {
             for (UUID uuid : clan.getMembers().keySet()) {
-                playerClanMap.put(uuid, clan.getName().toLowerCase());
+                playerClanMap.put(uuid, clan.getName().toLowerCase(java.util.Locale.ROOT));
             }
         }
     }
 
-    public boolean createClan(Player owner, String name, String tag) {
-        String key = name.toLowerCase();
+    public synchronized boolean createClan(Player owner, String name, String tag) {
+        String key = name.toLowerCase(java.util.Locale.ROOT);
 
         if (clans.containsKey(key)) {
-            owner.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(owner, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager().getMessage("name-exists",
                             "&cA clan with that name already exists.")));
             return false;
         }
 
         if (playerClanMap.containsKey(owner.getUniqueId())) {
-            owner.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(owner, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("already-in-clan", "&cYou are already in a clan.")));
             return false;
@@ -94,26 +93,32 @@ public class ClanManager {
         ClanPlayer clanPlayer = new ClanPlayer(owner.getUniqueId(), name, ClanRole.LEADER);
         clan.addMember(clanPlayer);
 
+        removePendingCreation(owner.getUniqueId());
+        clearInvite(owner.getUniqueId());
+        rankings.clear();
         clans.put(key, clan);
         playerClanMap.put(owner.getUniqueId(), key);
 
-        storage.saveClan(clan);
-        storage.saveClanPlayer(clanPlayer);
+        storage.createClan(clan, clanPlayer);
 
-        owner.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(owner, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                         .getMessage("clan-created", "&aClan '&f{clan}&a' created successfully!")
                         .replace("{clan}", name)));
         return true;
     }
 
-    public void disbandClan(Clan clan, Player leader) {
-        String key = clan.getName().toLowerCase();
+    public synchronized void disbandClan(Clan clan, Player leader) {
+        if (!clan.getOwner().equals(leader.getUniqueId()) || !clan.deactivate()) {
+            MessageUtils.sendMessage(leader, plugin.getMainConfigManager().getMessage("bank-busy", "&cA bank transfer is pending."));
+            return;
+        }
+        String key = clan.getName().toLowerCase(java.util.Locale.ROOT);
 
         for (UUID memberUuid : clan.getMembers().keySet()) {
             Player member = Bukkit.getPlayer(memberUuid);
             if (member != null && member.isOnline()) {
-                member.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(member, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix()
                                 + plugin.getMainConfigManager()
                                         .getMessage("clan-disbanded", "&cThe clan '&f{clan}&c' has been disbanded.")
@@ -126,7 +131,7 @@ public class ClanManager {
         }
 
         for (String allyName : new HashSet<>(clan.getAllies())) {
-            Clan allyClan = clans.get(allyName.toLowerCase());
+            Clan allyClan = clans.get(allyName.toLowerCase(java.util.Locale.ROOT));
             if (allyClan != null) {
                 allyClan.removeAlly(clan.getName());
                 String broadcastMsg = plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
@@ -138,13 +143,11 @@ public class ClanManager {
             }
         }
 
-        synchronized (pendingInvites) {
-            for (UUID invitedUuid : new HashSet<>(clan.getPendingInvites())) {
-                pendingInvites.remove(invitedUuid);
-            }
-            pendingInvites.values().removeIf(
-                    targetClanName -> targetClanName != null && targetClanName.equalsIgnoreCase(clan.getName()));
+        for (UUID invitedUuid : new HashSet<>(clan.getPendingInvites())) {
+            pendingInvites.remove(invitedUuid);
         }
+        pendingInvites.values().removeIf(
+                targetClanName -> targetClanName != null && targetClanName.equalsIgnoreCase(clan.getName()));
 
         pendingAlliances.remove(key);
         for (Set<String> requests : pendingAlliances.values()) {
@@ -159,14 +162,15 @@ public class ClanManager {
             plugin.getClanQuestManager().purgeClan(clan.getName());
         }
 
+        rankings.clear();
         clans.remove(key);
         storage.deleteClan(clan.getName());
     }
 
-    public void invitePlayer(Player inviter, Player target) {
+    public synchronized void invitePlayer(Player inviter, Player target) {
         Clan clan = getClanByPlayer(inviter.getUniqueId());
         if (clan == null) {
-            inviter.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(inviter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;
@@ -175,7 +179,7 @@ public class ClanManager {
         ClanPlayer cp = clan.getMember(inviter.getUniqueId());
         boolean canInvite = cp != null && (cp.hasRoleAtLeast(ClanRole.MODERATOR) || clan.isMemberInvites());
         if (!canInvite) {
-            inviter.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(inviter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-invite-permission", "&cYou don't have permission to invite players.")));
             return;
@@ -185,7 +189,7 @@ public class ClanManager {
                 ? plugin.getClanLevelManager().getMaxMembers(clan.getLevel())
                 : 8;
         if (clan.getMemberCount() >= maxMembers) {
-            inviter.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(inviter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("clan-full",
                                     "&cYour clan has reached its maximum member limit ({current}/{max}) for its current level. Level up your clan to unlock more slots!")
@@ -195,14 +199,14 @@ public class ClanManager {
         }
 
         if (playerClanMap.containsKey(target.getUniqueId())) {
-            inviter.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(inviter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("target-already-in-clan", "&cThat player is already in a clan.")));
             return;
         }
 
         if (pendingInvites.containsKey(target.getUniqueId())) {
-            inviter.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(inviter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("target-has-invite", "&cThat player already has a pending invite.")));
             return;
@@ -211,11 +215,11 @@ public class ClanManager {
         pendingInvites.put(target.getUniqueId(), clan.getName());
         clan.addInvite(target.getUniqueId());
 
-        inviter.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(inviter, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager().getMessage("invite-sent", "&aInvitation sent to &f{player}&a.")
                                 .replace("{player}", target.getName())));
-        target.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(target, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager().getMessage("invite-received",
                                 "&aYou have been invited to join &f{clan}&a. Type &e/clan accept &ato join or &c/clan deny &ato decline.")
@@ -241,18 +245,23 @@ public class ClanManager {
         MessageUtils.sendCenteredButtons(target, acceptButton, denyButton);
     }
 
-    public void acceptInvite(Player player) {
+    public synchronized void acceptInvite(Player player) {
+        if (isInClan(player.getUniqueId())) {
+            MessageUtils.sendMessage(player, plugin.getMainConfigManager().getMessage("already-in-clan"));
+            return;
+        }
         String clanName = pendingInvites.remove(player.getUniqueId());
         if (clanName == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-pending-invites", "&cYou don't have any pending invitations.")));
             return;
         }
 
-        Clan clan = clans.get(clanName.toLowerCase());
+        Clan clan = clans.get(clanName.toLowerCase(java.util.Locale.ROOT));
+        if (clan != null) clan.removeInvite(player.getUniqueId());
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("clan-not-exists", "&cThat clan no longer exists.")));
             return;
@@ -262,7 +271,7 @@ public class ClanManager {
                 ? plugin.getClanLevelManager().getMaxMembers(clan.getLevel())
                 : 8;
         if (clan.getMemberCount() >= maxMembers) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("clan-full-target",
                                     "&cThat clan has reached its maximum member limit ({current}/{max}) for its current level.")
@@ -274,11 +283,11 @@ public class ClanManager {
         clan.removeInvite(player.getUniqueId());
         ClanPlayer cp = new ClanPlayer(player.getUniqueId(), clanName, ClanRole.MEMBER);
         clan.addMember(cp);
-        playerClanMap.put(player.getUniqueId(), clanName.toLowerCase());
+        playerClanMap.put(player.getUniqueId(), clanName.toLowerCase(java.util.Locale.ROOT));
 
         storage.saveClanPlayer(cp);
 
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager()
                                 .getMessage("joined-clan", "&aYou have joined the clan '&f{clan}&a'!")
@@ -289,21 +298,21 @@ public class ClanManager {
                         .replace("{player}", player.getName()));
     }
 
-    public void denyInvite(Player player) {
+    public synchronized void denyInvite(Player player) {
         String clanName = pendingInvites.remove(player.getUniqueId());
         if (clanName == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-pending-invites", "&cYou don't have any pending invitations.")));
             return;
         }
 
-        Clan clan = clans.get(clanName.toLowerCase());
+        Clan clan = clans.get(clanName.toLowerCase(java.util.Locale.ROOT));
         if (clan != null) {
             clan.removeInvite(player.getUniqueId());
         }
 
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager().getMessage("invite-denied", "&cInvitation denied.")));
     }
@@ -337,9 +346,9 @@ public class ClanManager {
         return staff;
     }
 
-    public void requestToJoinClan(Player applicant, Clan clan) {
-        if (clan == null) {
-            applicant.sendMessage(MessageUtils.toComponent(
+    public synchronized void requestToJoinClan(Player applicant, Clan clan) {
+        if (clan == null || !clan.isActive()) {
+            MessageUtils.send(applicant, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("clan-not-exists",
                                     "&cThat clan no longer exists.")));
@@ -347,7 +356,7 @@ public class ClanManager {
         }
 
         if (isInClan(applicant.getUniqueId())) {
-            applicant.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(applicant, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("already-in-clan", "&cYou are already in a clan.")));
             return;
@@ -357,7 +366,7 @@ public class ClanManager {
                 ? plugin.getClanLevelManager().getMaxMembers(clan.getLevel())
                 : 8;
         if (clan.getMemberCount() >= maxMembers) {
-            applicant.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(applicant, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("clan-full-target",
                                     "&cThat clan has reached its maximum member limit ({current}/{max}) for its current level.")
@@ -372,7 +381,7 @@ public class ClanManager {
         }
 
         if (clan.hasJoinRequest(applicant.getUniqueId())) {
-            applicant.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(applicant, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("request-already-sent", "&cYou have already requested to join this clan.")));
             return;
@@ -380,7 +389,7 @@ public class ClanManager {
 
         List<Player> onlineStaff = getOnlineStaff(clan);
         if (onlineStaff.isEmpty()) {
-            applicant.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(applicant, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("request-no-staff-online",
                                     "&cCannot send request: No leader or moderator of '&f{clan}&c' is online.")
@@ -390,7 +399,7 @@ public class ClanManager {
 
         clan.addJoinRequest(applicant.getUniqueId());
 
-        applicant.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(applicant, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                         .getMessage("request-sent",
                                 "&aJoin request sent to '&f{clan}&a'! Waiting for a leader or moderator to accept.")
@@ -421,15 +430,15 @@ public class ClanManager {
                 .replace("{clan}", clan.getName());
 
         for (Player staffMember : onlineStaff) {
-            staffMember.sendMessage(MessageUtils.toComponent(notifMsg));
+            MessageUtils.send(staffMember, MessageUtils.toComponent(notifMsg));
             MessageUtils.sendCenteredButtons(staffMember, acceptButton, denyButton);
         }
     }
 
-    public void acceptJoinRequest(Player staff, String applicantName) {
+    public synchronized void acceptJoinRequest(Player staff, String applicantName) {
         Clan clan = getClanByPlayer(staff.getUniqueId());
         if (clan == null) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;
@@ -437,7 +446,7 @@ public class ClanManager {
 
         ClanPlayer staffCp = clan.getMember(staff.getUniqueId());
         if (staffCp == null || !staffCp.hasRoleAtLeast(ClanRole.MODERATOR)) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-invite-permission", "&cYou don't have permission to accept members.")));
             return;
@@ -462,20 +471,18 @@ public class ClanManager {
         }
 
         if (targetUuid == null) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("request-no-pending", "&cThere is no pending join request from '&f{player}&c'.")
                             .replace("{player}", applicantName)));
             return;
         }
 
-        clan.removeJoinRequest(targetUuid);
-
         int maxMembers = plugin.getClanLevelManager() != null
                 ? plugin.getClanLevelManager().getMaxMembers(clan.getLevel())
                 : 8;
         if (clan.getMemberCount() >= maxMembers) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("clan-full",
                                     "&cYour clan has reached its maximum member limit ({current}/{max}) for its current level. Level up your clan to unlock more slots!")
@@ -485,19 +492,21 @@ public class ClanManager {
         }
 
         if (isInClan(targetUuid)) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("target-already-in-clan", "&cThat player is already in a clan.")));
             return;
         }
 
+        clan.removeJoinRequest(targetUuid);
+        clearInvite(targetUuid);
         ClanPlayer newMember = new ClanPlayer(targetUuid, clan.getName(), ClanRole.MEMBER);
         clan.addMember(newMember);
-        playerClanMap.put(targetUuid, clan.getName().toLowerCase());
+        playerClanMap.put(targetUuid, clan.getName().toLowerCase(java.util.Locale.ROOT));
 
         storage.saveClanPlayer(newMember);
 
-        staff.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(staff, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                         .getMessage("request-accepted-staff", "&aYou accepted &f{player}&a into the clan.")
                         .replace("{player}", resolvedName)));
@@ -508,17 +517,17 @@ public class ClanManager {
 
         Player targetPlayer = Bukkit.getPlayer(targetUuid);
         if (targetPlayer != null && targetPlayer.isOnline()) {
-            targetPlayer.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(targetPlayer, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("request-accepted-player", "&aYour request to join '&f{clan}&a' was accepted!")
                             .replace("{clan}", clan.getName())));
         }
     }
 
-    public void denyJoinRequest(Player staff, String applicantName) {
+    public synchronized void denyJoinRequest(Player staff, String applicantName) {
         Clan clan = getClanByPlayer(staff.getUniqueId());
         if (clan == null) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;
@@ -526,7 +535,7 @@ public class ClanManager {
 
         ClanPlayer staffCp = clan.getMember(staff.getUniqueId());
         if (staffCp == null || !staffCp.hasRoleAtLeast(ClanRole.MODERATOR)) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-invite-permission", "&cYou don't have permission to manage members.")));
             return;
@@ -551,7 +560,7 @@ public class ClanManager {
         }
 
         if (targetUuid == null) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("request-no-pending", "&cThere is no pending join request from '&f{player}&c'.")
                             .replace("{player}", applicantName)));
@@ -560,24 +569,24 @@ public class ClanManager {
 
         clan.removeJoinRequest(targetUuid);
 
-        staff.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(staff, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                         .getMessage("request-denied-staff", "&cYou denied '&f{player}&c's request to join.")
                         .replace("{player}", resolvedName)));
 
         Player targetPlayer = Bukkit.getPlayer(targetUuid);
         if (targetPlayer != null && targetPlayer.isOnline()) {
-            targetPlayer.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(targetPlayer, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("request-denied-player", "&cYour request to join '&f{clan}&c' was declined.")
                             .replace("{clan}", clan.getName())));
         }
     }
 
-    public void leaveClan(Player player) {
+    public synchronized void leaveClan(Player player) {
         Clan clan = getClanByPlayer(player.getUniqueId());
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;
@@ -585,7 +594,7 @@ public class ClanManager {
 
         ClanPlayer cp = clan.getMember(player.getUniqueId());
         if (cp != null && cp.isLeader()) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("cannot-leave-leader",
                                     "&cYou cannot leave as leader. Transfer ownership or disband the clan.")));
@@ -596,7 +605,7 @@ public class ClanManager {
         playerClanMap.remove(player.getUniqueId());
         storage.removeClanPlayer(player.getUniqueId());
 
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager()
                                 .getMessage("left-clan", "&eYou have left the clan '&f{clan}&e'.")
@@ -607,7 +616,7 @@ public class ClanManager {
                         .replace("{player}", player.getName()));
     }
 
-    public void kickPlayer(Player kicker, Player target) {
+    public synchronized void kickPlayer(Player kicker, Player target) {
         Clan clan = getClanByPlayer(kicker.getUniqueId());
         if (clan == null)
             return;
@@ -619,14 +628,14 @@ public class ClanManager {
             return;
 
         if (!kickerCp.hasRoleAtLeast(ClanRole.MODERATOR)) {
-            kicker.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(kicker, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-kick-permission", "&cYou don't have permission to kick players.")));
             return;
         }
 
         if (targetCp.getRole().getWeight() >= kickerCp.getRole().getWeight()) {
-            kicker.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(kicker, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("cannot-kick-higher", "&cYou cannot kick someone with equal or higher rank.")));
             return;
@@ -636,7 +645,7 @@ public class ClanManager {
         playerClanMap.remove(target.getUniqueId());
         storage.removeClanPlayer(target.getUniqueId());
 
-        target.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(target, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager()
                                 .getMessage("kicked-from-clan", "&cYou have been kicked from '&f{clan}&c'.")
@@ -647,7 +656,7 @@ public class ClanManager {
                         .replace("{player}", target.getName()));
     }
 
-    public void promotePlayer(Player promoter, Player target) {
+    public synchronized void promotePlayer(Player promoter, Player target) {
         Clan clan = getClanByPlayer(promoter.getUniqueId());
         if (clan == null)
             return;
@@ -656,21 +665,21 @@ public class ClanManager {
         ClanPlayer targetCp = clan.getMember(target.getUniqueId());
 
         if (promoterCp == null || !promoterCp.isLeader()) {
-            promoter.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(promoter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("promote-leader-only", "&cOnly the leader can promote members.")));
             return;
         }
 
         if (targetCp == null) {
-            promoter.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(promoter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("player-not-in-clan", "&cThat player is not in your clan.")));
             return;
         }
 
-        if (targetCp.getRole() == ClanRole.MODERATOR) {
-            promoter.sendMessage(MessageUtils.toComponent(
+        if (targetCp.getRole() != ClanRole.MEMBER) {
+            MessageUtils.send(promoter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("already-moderator", "&cThat player is already a Moderator.")));
             return;
@@ -679,17 +688,17 @@ public class ClanManager {
         targetCp.setRole(ClanRole.MODERATOR);
         storage.updateClanPlayerRole(target.getUniqueId(), ClanRole.MODERATOR);
 
-        promoter.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(promoter, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager()
                                 .getMessage("promoted-other", "&a{player} has been promoted to Moderator.")
                                 .replace("{player}", target.getName())));
-        target.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(target, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager().getMessage("promoted-self",
                         "&aYou have been promoted to Moderator!")));
     }
 
-    public void demotePlayer(Player demoter, Player target) {
+    public synchronized void demotePlayer(Player demoter, Player target) {
         Clan clan = getClanByPlayer(demoter.getUniqueId());
         if (clan == null)
             return;
@@ -698,14 +707,14 @@ public class ClanManager {
         ClanPlayer targetCp = clan.getMember(target.getUniqueId());
 
         if (demoterCp == null || !demoterCp.isLeader()) {
-            demoter.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(demoter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("demote-leader-only", "&cOnly the leader can demote members.")));
             return;
         }
 
-        if (targetCp == null || targetCp.getRole() == ClanRole.MEMBER) {
-            demoter.sendMessage(MessageUtils.toComponent(
+        if (targetCp == null || targetCp.getRole() != ClanRole.MODERATOR) {
+            MessageUtils.send(demoter, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("already-member", "&cThat player is already a Member.")));
             return;
@@ -714,22 +723,22 @@ public class ClanManager {
         targetCp.setRole(ClanRole.MEMBER);
         storage.updateClanPlayerRole(target.getUniqueId(), ClanRole.MEMBER);
 
-        demoter.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(demoter, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager()
                                 .getMessage("demoted-other", "&e{player} has been demoted to Member.")
                                 .replace("{player}", target.getName())));
-        target.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(target, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager().getMessage("demoted-self",
                                 "&cYou have been demoted to Member.")));
     }
 
-    public void joinOpenClan(Player player, Clan clan) {
-        if (clan == null)
+    public synchronized void joinOpenClan(Player player, Clan clan) {
+        if (clan == null || !clan.isActive() || !clan.isOpenJoin())
             return;
         if (isInClan(player.getUniqueId())) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("already-in-clan", "&cYou are already in a clan.")));
             return;
@@ -739,7 +748,7 @@ public class ClanManager {
                 ? plugin.getClanLevelManager().getMaxMembers(clan.getLevel())
                 : 8;
         if (clan.getMemberCount() >= maxMembers) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("clan-full-target",
                                     "&cThat clan has reached its maximum member limit ({current}/{max}) for its current level.")
@@ -750,14 +759,14 @@ public class ClanManager {
 
         clan.removeJoinRequest(player.getUniqueId());
         clan.removeInvite(player.getUniqueId());
-        pendingInvites.remove(player.getUniqueId());
+        clearInvite(player.getUniqueId());
 
         ClanPlayer cp = new ClanPlayer(player.getUniqueId(), clan.getName(), ClanRole.MEMBER);
         clan.addMember(cp);
-        playerClanMap.put(player.getUniqueId(), clan.getName().toLowerCase());
+        playerClanMap.put(player.getUniqueId(), clan.getName().toLowerCase(java.util.Locale.ROOT));
         storage.saveClanPlayer(cp);
 
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix()
                         + plugin.getMainConfigManager()
                                 .getMessage("clan-joined-open", "&aYou have joined the open clan '&f{clan}&a'!")
@@ -782,19 +791,19 @@ public class ClanManager {
                         .replace("{status}", status));
     }
 
-    public boolean toggleFlag(Clan clan, ClanFlag flag, Player actor) {
+    public synchronized boolean toggleFlag(Clan clan, ClanFlag flag, Player actor) {
         if (clan == null || flag == null)
             return false;
         return setFlag(clan, flag, !clan.getFlag(flag), actor);
     }
 
-    public boolean setFlag(Clan clan, ClanFlag flag, boolean newVal, Player actor) {
-        if (clan == null || flag == null || actor == null)
+    public synchronized boolean setFlag(Clan clan, ClanFlag flag, boolean newVal, Player actor) {
+        if (clan == null || !clan.isActive() || flag == null || actor == null)
             return false;
 
         if (flag.isAdminOnly()) {
             if (!actor.hasPermission("maxclans.admin") && !actor.hasPermission("maxclans.spy")) {
-                actor.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(actor, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                 .getMessage("flag-admin-only",
                                         "&cOnly server administrators can modify this administrative flag.")));
@@ -805,7 +814,7 @@ public class ClanManager {
             boolean canModify = actor.hasPermission("maxclans.admin")
                     || (cp != null && cp.hasRoleAtLeast(ClanRole.MODERATOR));
             if (!canModify) {
-                actor.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(actor, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                 .getMessage("no-flag-permission",
                                         "&cOnly clan leaders and moderators can modify clan flags.")));
@@ -814,6 +823,7 @@ public class ClanManager {
         }
 
         clan.setFlag(flag, newVal);
+        rankings.clear();
         storage.updateClan(clan);
 
         String lang = plugin.getMainConfigManager().getSelectedLanguage();
@@ -826,7 +836,7 @@ public class ClanManager {
                     + plugin.getMainConfigManager()
                             .getMessage("flag-toggled-spy_chat", "&eAdministrative spy monitoring is now {status}&e.")
                             .replace("{status}", statusText);
-            actor.sendMessage(MessageUtils.toComponent(adminMsg));
+            MessageUtils.send(actor, MessageUtils.toComponent(adminMsg));
         } else {
             String msgKey = "flag-toggled-" + flag.getKey();
             String broadcastMsg = plugin.getMainConfigManager().getPrefix()
@@ -839,22 +849,22 @@ public class ClanManager {
         return true;
     }
 
-    public boolean setClanTag(Player player, Clan clan, String newTag) {
-        if (player == null || clan == null || newTag == null) {
+    public synchronized boolean setClanTag(Player player, Clan clan, String newTag) {
+        if (player == null || clan == null || !clan.isActive() || newTag == null) {
             return false;
         }
 
         ClanPlayer cp = clan.getMember(player.getUniqueId());
         boolean isLeader = (cp != null && cp.isLeader()) || player.hasPermission("maxclans.admin");
         if (!isLeader) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("only-leader-tag", "&cOnly the clan leader can change the clan tag.")));
             return false;
         }
 
-        if (MessageUtils.hasInteractiveTags(newTag)) {
-            player.sendMessage(MessageUtils.toComponent(
+        if (newTag.length() > 64 || MessageUtils.hasInteractiveTags(newTag)) {
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("tag-disallowed-tags",
                                     "&cClan tags cannot contain interactive click or hover tags.")));
@@ -863,17 +873,21 @@ public class ClanManager {
 
         String stripped = MessageUtils.stripColor(newTag);
         if (stripped == null || stripped.trim().length() < 2 || stripped.trim().length() > 6) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("tag-invalid-length", "&cClan tag must be between 2 and 6 characters.")));
             return false;
         }
 
-        String formattedTag = newTag.trim();
+        String formattedTag = MessageUtils.safeFormatting(newTag.trim());
+        if (formattedTag.length() > 64) {
+            MessageUtils.sendMessage(player, plugin.getMainConfigManager().getMessage("tag-invalid-length"));
+            return false;
+        }
         clan.setTag(formattedTag);
         storage.updateClan(clan);
 
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                         .getMessage("tag-updated", "&aClan tag updated to {tag}&a.")
                         .replace("{tag}", formattedTag)));
@@ -888,15 +902,15 @@ public class ClanManager {
         return true;
     }
 
-    public boolean setClanDisplayName(Player player, Clan clan, String newDisplayName) {
-        if (player == null || clan == null || newDisplayName == null) {
+    public synchronized boolean setClanDisplayName(Player player, Clan clan, String newDisplayName) {
+        if (player == null || clan == null || !clan.isActive() || newDisplayName == null) {
             return false;
         }
 
         ClanPlayer cp = clan.getMember(player.getUniqueId());
         boolean isLeader = (cp != null && cp.isLeader()) || player.hasPermission("maxclans.admin");
         if (!isLeader) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("only-leader-decor", "&cOnly the clan leader can decorate the clan name.")));
             return false;
@@ -908,7 +922,7 @@ public class ClanManager {
             clan.setDisplayName(null);
             storage.updateClan(clan);
 
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("decor-reset", "&aClan display name reset to default.")));
 
@@ -922,8 +936,8 @@ public class ClanManager {
             return true;
         }
 
-        if (MessageUtils.hasInteractiveTags(trimmed)) {
-            player.sendMessage(MessageUtils.toComponent(
+        if (trimmed.length() > 255 || MessageUtils.hasInteractiveTags(trimmed)) {
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("decor-disallowed-tags",
                                     "&cDecorated clan name cannot contain interactive click or hover tags.")));
@@ -932,7 +946,7 @@ public class ClanManager {
 
         String stripped = MessageUtils.stripColor(trimmed);
         if (stripped == null || !stripped.trim().equalsIgnoreCase(clan.getName())) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("decor-mismatch",
                                     "&cThe decorated name must match your clan's original name: &f{clan}")
@@ -940,10 +954,15 @@ public class ClanManager {
             return false;
         }
 
+        trimmed = MessageUtils.safeFormatting(trimmed);
+        if (trimmed.length() > 255) {
+            MessageUtils.sendMessage(player, plugin.getMainConfigManager().getMessage("decor-mismatch").replace("{clan}", clan.getName()));
+            return false;
+        }
         clan.setDisplayName(trimmed);
         storage.updateClan(clan);
 
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                         .getMessage("decor-updated", "&aClan display name updated to {name}&a.")
                         .replace("{name}", trimmed)));
@@ -960,6 +979,7 @@ public class ClanManager {
     }
 
     public void sendClanMessage(Clan clan, Player sender, String message) {
+        if (clan == null || getClanByPlayer(sender.getUniqueId()) != clan || !clan.isActive()) return;
         String safeMessage = MessageUtils.escapeTags(message);
         String safeSender = MessageUtils.escapeTags(sender.getName());
         String formatted = plugin.getMainConfigManager().getPrefix()
@@ -971,27 +991,30 @@ public class ClanManager {
         for (UUID uuid : clan.getMembers().keySet()) {
             Player member = Bukkit.getPlayer(uuid);
             if (member != null && member.isOnline()) {
-                member.sendMessage(comp);
+                MessageUtils.send(member, comp);
             }
         }
 
+        if (!clan.isSpyChat() && spyModeUsers.isEmpty()) return;
+        String spyFormatted = plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
+                .getMessage("clan-chat-spy-format", "&8[&cClanSpy&8] &7[{clan}] &f{player}&7: &f{message}")
+                .replace("{clan}", MessageUtils.escapeTags(clan.getName()))
+                .replace("{player}", safeSender).replace("{message}", safeMessage);
+        Component spyMessage = MessageUtils.toComponent(spyFormatted);
         for (Player online : Bukkit.getOnlinePlayers()) {
-            if (online.hasPermission("maxclans.spy") || online.hasPermission("maxclans.admin")) {
-                if (!clan.hasMember(online.getUniqueId())) {
-                    if (clan.isSpyChat() || isSpyMode(online.getUniqueId())) {
-                        String safeClan = MessageUtils.escapeTags(clan.getName());
-                        String spyFormatted = plugin.getMainConfigManager().getPrefix()
-                                + plugin.getMainConfigManager()
-                                        .getMessage("clan-chat-spy-format",
-                                                "&8[&cClanSpy&8] &7[{clan}] &f{player}&7: &f{message}")
-                                        .replace("{clan}", safeClan)
-                                        .replace("{player}", safeSender)
-                                        .replace("{message}", safeMessage);
-                        online.sendMessage(MessageUtils.toComponent(spyFormatted));
-                    }
-                }
-            }
+            UUID id = online.getUniqueId();
+            if (clan.hasMember(id) || (!clan.isSpyChat() && !isSpyMode(id))) continue;
+            org.zkaleejoo.utils.FoliaCompat.runForEntity(plugin, online, () -> {
+                if (online.isOnline() && (online.hasPermission("maxclans.spy") || online.hasPermission("maxclans.admin"))
+                        && (clan.isSpyChat() || isSpyMode(id))) MessageUtils.send(online, spyMessage);
+            });
         }
+    }
+
+    private void clearInvite(UUID player) {
+        String previous = pendingInvites.remove(player);
+        Clan invited = previous == null ? null : getClanByName(previous);
+        if (invited != null) invited.removeInvite(player);
     }
 
     public void addPendingCreation(UUID uuid) {
@@ -1014,7 +1037,7 @@ public class ClanManager {
     }
 
     public Clan getClanByName(String name) {
-        return clans.get(name.toLowerCase());
+        return name == null ? null : clans.get(name.toLowerCase(java.util.Locale.ROOT));
     }
 
     public boolean isInClan(UUID uuid) {
@@ -1022,14 +1045,14 @@ public class ClanManager {
     }
 
     public Collection<Clan> getAllClans() {
-        return Collections.unmodifiableCollection(clans.values());
+        return List.copyOf(clans.values());
     }
 
     public ClanStorage getStorage() {
         return storage;
     }
 
-    public void registerPvPStats(Player attacker, Player victim) {
+    public synchronized void registerPvPStats(Player attacker, Player victim) {
         if (attacker == null || victim == null || attacker.equals(victim)) {
             return;
         }
@@ -1066,10 +1089,19 @@ public class ClanManager {
         return getTopClans(sortType, true);
     }
 
-    public List<Clan> getTopClans(TopSortType sortType, boolean onlyVisible) {
-        if (sortType == null) {
-            sortType = TopSortType.KDR;
+    public synchronized List<Clan> getTopClans(TopSortType sortType, boolean onlyVisible) {
+        if (sortType == null) sortType = TopSortType.KDR;
+        if (!onlyVisible) return sortClans(sortType, false);
+        long now = System.nanoTime();
+        Ranking cached = rankings.get(sortType);
+        if (cached == null || now - cached.created() >= 1_000_000_000L) {
+            cached = new Ranking(now, List.copyOf(sortClans(sortType, true)));
+            rankings.put(sortType, cached);
         }
+        return cached.clans();
+    }
+
+    private List<Clan> sortClans(TopSortType sortType, boolean onlyVisible) {
         List<Clan> list = new ArrayList<>();
         for (Clan clan : clans.values()) {
             if (!onlyVisible || clan.isVisibleInList()) {
@@ -1109,10 +1141,12 @@ public class ClanManager {
         return list;
     }
 
+    private record Ranking(long created, List<Clan> clans) {}
+    private final Map<TopSortType, Ranking> rankings = new EnumMap<>(TopSortType.class);
+
     public Clan getTopClan(TopSortType sortType, int rank) {
-        if (rank <= 0)
-            return null;
-        List<Clan> top = getTopClans(sortType, true);
+        if (rank <= 0) return null;
+        List<Clan> top = getTopClans(sortType);
         if (rank <= top.size()) {
             return top.get(rank - 1);
         }
@@ -1122,14 +1156,15 @@ public class ClanManager {
     public boolean hasPendingAlliance(String targetClan, String fromClan) {
         if (targetClan == null || fromClan == null)
             return false;
-        Set<String> set = pendingAlliances.get(targetClan.toLowerCase());
-        return set != null && set.contains(fromClan.toLowerCase());
+        Set<String> set = pendingAlliances.get(targetClan.toLowerCase(java.util.Locale.ROOT));
+        return set != null && set.contains(fromClan.toLowerCase(java.util.Locale.ROOT));
     }
 
-    public void requestAlly(Player requester, Clan targetClan) {
+    public synchronized void requestAlly(Player requester, Clan targetClan) {
+        if (targetClan == null || !targetClan.isActive() || getClanByName(targetClan.getName()) != targetClan) return;
         Clan clan = getClanByPlayer(requester.getUniqueId());
         if (clan == null) {
-            requester.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(requester, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;
@@ -1137,7 +1172,7 @@ public class ClanManager {
 
         ClanPlayer cp = clan.getMember(requester.getUniqueId());
         if (cp == null || !cp.hasRoleAtLeast(ClanRole.MODERATOR)) {
-            requester.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(requester, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-ally-permission",
                                     "&cOnly clan leaders and moderators can manage alliances.")));
@@ -1145,14 +1180,14 @@ public class ClanManager {
         }
 
         if (clan.getName().equalsIgnoreCase(targetClan.getName())) {
-            requester.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(requester, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("cannot-ally-self", "&cYou cannot form an alliance with your own clan.")));
             return;
         }
 
         if (clan.isAlly(targetClan.getName())) {
-            requester.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(requester, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("already-allies", "&cYour clan is already allied with '&f{clan}&c'.")
                             .replace("{clan}", targetClan.getName())));
@@ -1163,7 +1198,7 @@ public class ClanManager {
                 ? plugin.getClanLevelManager().getMaxAllies(clan.getLevel())
                 : 0;
         if (maxAlliesClan <= 0) {
-            requester.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(requester, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("ally-level-locked",
                                     "&cAlliances are unlocked at &eClan Level 4&c. Current level: &e{level}")
@@ -1172,7 +1207,7 @@ public class ClanManager {
         }
 
         if (clan.getAllies().size() >= maxAlliesClan) {
-            requester.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(requester, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("ally-limit-reached",
                                     "&cYour clan has reached the maximum ally limit ({current}/{max}) for its current level.")
@@ -1185,7 +1220,7 @@ public class ClanManager {
                 ? plugin.getClanLevelManager().getMaxAllies(targetClan.getLevel())
                 : 0;
         if (maxAlliesTarget <= 0) {
-            requester.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(requester, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("ally-target-level-low",
                                     "&cThe target clan '&f{clan}&c' has not unlocked alliances yet (Requires Level 4).")
@@ -1194,7 +1229,7 @@ public class ClanManager {
         }
 
         if (targetClan.getAllies().size() >= maxAlliesTarget) {
-            requester.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(requester, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("ally-target-limit-reached",
                                     "&cThe target clan '&f{clan}&c' has reached its maximum ally limit.")
@@ -1209,7 +1244,7 @@ public class ClanManager {
         }
 
         if (hasPendingAlliance(targetClan.getName(), clan.getName())) {
-            requester.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(requester, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("ally-request-already-sent",
                                     "&cYou have already sent an alliance request to '&f{clan}&c'.")
@@ -1217,10 +1252,10 @@ public class ClanManager {
             return;
         }
 
-        pendingAlliances.computeIfAbsent(targetClan.getName().toLowerCase(), k -> ConcurrentHashMap.newKeySet())
-                .add(clan.getName().toLowerCase());
+        pendingAlliances.computeIfAbsent(targetClan.getName().toLowerCase(java.util.Locale.ROOT), k -> ConcurrentHashMap.newKeySet())
+                .add(clan.getName().toLowerCase(java.util.Locale.ROOT));
 
-        requester.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(requester, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                         .getMessage("ally-request-sent", "&aAlliance request sent to '&f{clan}&a'.")
                         .replace("{clan}", targetClan.getName())));
@@ -1250,28 +1285,29 @@ public class ClanManager {
                 .hoverEvent(HoverEvent.showText(MessageUtils.toComponent(denyHover)));
 
         for (Player staff : targetStaff) {
-            staff.sendMessage(MessageUtils.toComponent(notifMsg));
+            MessageUtils.send(staff, MessageUtils.toComponent(notifMsg));
             MessageUtils.sendCenteredButtons(staff, acceptButton, denyButton);
         }
     }
 
-    public void acceptAlly(Player staff, Clan targetClan) {
+    public synchronized void acceptAlly(Player staff, Clan targetClan) {
+        if (targetClan == null || !targetClan.isActive() || getClanByName(targetClan.getName()) != targetClan) return;
         Clan clan = getClanByPlayer(staff.getUniqueId());
         if (clan == null)
             return;
 
         ClanPlayer cp = clan.getMember(staff.getUniqueId());
         if (cp == null || !cp.hasRoleAtLeast(ClanRole.MODERATOR)) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-ally-permission",
                                     "&cOnly clan leaders and moderators can manage alliances.")));
             return;
         }
 
-        Set<String> set = pendingAlliances.get(clan.getName().toLowerCase());
-        if (set == null || !set.remove(targetClan.getName().toLowerCase())) {
-            staff.sendMessage(MessageUtils.toComponent(
+        Set<String> set = pendingAlliances.get(clan.getName().toLowerCase(java.util.Locale.ROOT));
+        if (set == null || !set.remove(targetClan.getName().toLowerCase(java.util.Locale.ROOT))) {
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("ally-no-pending-request",
                                     "&cThere is no pending alliance request from '&f{clan}&c'.")
@@ -1287,7 +1323,7 @@ public class ClanManager {
                 : 0;
 
         if (clan.getAllies().size() >= maxAlliesClan || targetClan.getAllies().size() >= maxAlliesTarget) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("ally-limit-reached",
                                     "&cOne of the clans has reached its maximum ally limit.")));
@@ -1298,7 +1334,6 @@ public class ClanManager {
         targetClan.addAlly(clan.getName());
 
         storage.saveAlly(clan.getName(), targetClan.getName());
-        storage.saveAlly(targetClan.getName(), clan.getName());
 
         String broadcastMsg = plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                 .getMessage("ally-formed",
@@ -1310,23 +1345,24 @@ public class ClanManager {
         broadcastToClan(targetClan, broadcastMsg);
     }
 
-    public void denyAlly(Player staff, Clan targetClan) {
+    public synchronized void denyAlly(Player staff, Clan targetClan) {
+        if (targetClan == null || !targetClan.isActive() || getClanByName(targetClan.getName()) != targetClan) return;
         Clan clan = getClanByPlayer(staff.getUniqueId());
         if (clan == null)
             return;
 
         ClanPlayer cp = clan.getMember(staff.getUniqueId());
         if (cp == null || !cp.hasRoleAtLeast(ClanRole.MODERATOR)) {
-            staff.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-ally-permission",
                                     "&cOnly clan leaders and moderators can manage alliances.")));
             return;
         }
 
-        Set<String> set = pendingAlliances.get(clan.getName().toLowerCase());
-        if (set == null || !set.remove(targetClan.getName().toLowerCase())) {
-            staff.sendMessage(MessageUtils.toComponent(
+        Set<String> set = pendingAlliances.get(clan.getName().toLowerCase(java.util.Locale.ROOT));
+        if (set == null || !set.remove(targetClan.getName().toLowerCase(java.util.Locale.ROOT))) {
+            MessageUtils.send(staff, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("ally-no-pending-request",
                                     "&cThere is no pending alliance request from '&f{clan}&c'.")
@@ -1334,14 +1370,14 @@ public class ClanManager {
             return;
         }
 
-        staff.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(staff, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                         .getMessage("ally-request-denied", "&cYou declined the alliance proposal from '&f{clan}&c'.")
                         .replace("{clan}", targetClan.getName())));
 
         List<Player> targetStaff = getOnlineStaff(targetClan);
         for (Player p : targetStaff) {
-            p.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(p, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("ally-request-denied-other",
                                     "&cThe clan '&f{clan}&c' has declined your alliance proposal.")
@@ -1349,14 +1385,15 @@ public class ClanManager {
         }
     }
 
-    public void removeAlly(Player player, Clan targetClan) {
+    public synchronized void removeAlly(Player player, Clan targetClan) {
+        if (targetClan == null || !targetClan.isActive() || getClanByName(targetClan.getName()) != targetClan) return;
         Clan clan = getClanByPlayer(player.getUniqueId());
         if (clan == null)
             return;
 
         ClanPlayer cp = clan.getMember(player.getUniqueId());
         if (cp == null || !cp.hasRoleAtLeast(ClanRole.MODERATOR)) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("no-ally-permission",
                                     "&cOnly clan leaders and moderators can manage alliances.")));
@@ -1364,7 +1401,7 @@ public class ClanManager {
         }
 
         if (!clan.isAlly(targetClan.getName())) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("not-allies", "&cYour clan is not allied with '&f{clan}&c'.")
                             .replace("{clan}", targetClan.getName())));
@@ -1390,7 +1427,7 @@ public class ClanManager {
         for (UUID uuid : clan.getMembers().keySet()) {
             Player member = Bukkit.getPlayer(uuid);
             if (member != null && member.isOnline()) {
-                member.sendMessage(comp);
+                MessageUtils.send(member, comp);
             }
         }
     }

@@ -1,6 +1,13 @@
 # All messages support MiniMessage (<red>, <bold>, <gradient:#c1:#c2>text</gradient>, <rainbow>),
 # interactive tags (<click:run_command:/cmd>, <hover:show_text:'tooltip'>), and legacy codes (&a, &#rrggbb).
 messages:
+  reload-invalid: '&cReload failed. Check the server log.'
+  storage-loading: '&eLoading clans. Please try again in a few seconds.'
+  home-teleport-failed: '&cTeleportation failed.'
+  bank-busy: '&cA bank transfer is pending for this clan.'
+  bank-unavailable: '&cThe bank needs Vault and an active economy provider.'
+  chest-busy: '&eAnother member is using the clan chest.'
+  chest-unavailable: '&cThe chest could not be opened. Its stored contents have been preserved.'
   no-permission: '&cYou do not have permission to execute this command.'
   plugin-reload: '&aPlugin successfully reloaded.'
   message-console: '&cThis command can only be executed by players.'
@@ -157,7 +164,7 @@ messages:
   usage-bank-deposit: "&cUsage: /clan bank deposit <amount>"
   usage-bank-withdraw: "&cUsage: /clan bank withdraw <amount>"
   invalid-number: "&cPlease enter a valid numeric amount."
-  invalid-amount: "&cAmount must be greater than 0."
+  invalid-amount: '&cAmount must be positive, at most 1000000000, with up to two decimal places.'
   bank-insufficient-player: "&cYou do not have enough money to deposit."
   bank-insufficient-clan: "&cThe clan bank does not have sufficient funds."
   bank-no-permission: "&cOnly clan leaders and moderators can withdraw funds from the bank."

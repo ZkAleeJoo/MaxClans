@@ -38,10 +38,15 @@ public class DelHomeSubCommand extends SubCommand {
 
     @Override
     public void execute(CommandSender sender, String[] args) {
-        Player player = (Player) sender;
+        synchronized (plugin.getClanManager()) {
+            changeHome((Player) sender, args);
+        }
+    }
+
+    private void changeHome(Player player, String[] args) {
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("not-in-clan", "&cYou are not in a clan.")));
             SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
@@ -50,7 +55,7 @@ public class DelHomeSubCommand extends SubCommand {
 
         ClanPlayer cp = clan.getMember(player.getUniqueId());
         if (cp == null || !cp.hasRoleAtLeast(ClanRole.MODERATOR)) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("home-no-permission",
                                     "&cOnly clan leaders and moderators can delete clan homes.")));
@@ -59,7 +64,7 @@ public class DelHomeSubCommand extends SubCommand {
         }
 
         if (clan.getHomeCount() == 0) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("home-none-set",
                                     "&cYour clan does not have any homes set.")));
@@ -76,7 +81,7 @@ public class DelHomeSubCommand extends SubCommand {
                 targetHome = clan.getHome("default");
             } else {
                 String homesList = String.join(", ", clan.getHomeNames());
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() +
                                 plugin.getMainConfigManager().getMessage("usage-delhome",
                                         "&cUsage: /clan delhome <name> (Available: {homes})")
@@ -88,7 +93,7 @@ public class DelHomeSubCommand extends SubCommand {
             String name = args[1].trim();
             targetHome = clan.getHome(name);
             if (targetHome == null) {
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() +
                                 plugin.getMainConfigManager().getMessage("home-not-found",
                                         "&cClan home '&f{home}&c' does not exist.")
@@ -101,7 +106,7 @@ public class DelHomeSubCommand extends SubCommand {
         clan.removeHome(targetHome.getName());
         plugin.getClanStorage().deleteHome(clan.getName(), targetHome.getName());
 
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() +
                         plugin.getMainConfigManager().getMessage("home-deleted-success",
                                 "&aClan home '&f{home}&a' has been deleted.")
@@ -118,7 +123,7 @@ public class DelHomeSubCommand extends SubCommand {
                 continue;
             Player member = Bukkit.getPlayer(memberUuid);
             if (member != null && member.isOnline()) {
-                member.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(member, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() + broadcastMsg));
             }
         }

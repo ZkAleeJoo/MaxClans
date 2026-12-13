@@ -5,9 +5,11 @@ import java.util.*;
 public class Clan {
 
     private final String name;
-    private String tag;
-    private String displayName;
-    private UUID owner;
+    private boolean active = true;
+    private boolean bankTransfer;
+    private volatile String tag;
+    private volatile String displayName;
+    private volatile UUID owner;
     private final long createdAt;
     private final Map<UUID, ClanPlayer> members;
     private final Set<UUID> pendingInvites;
@@ -15,12 +17,12 @@ public class Clan {
     private final Set<String> allies;
     private final Map<ClanFlag, Boolean> flags;
     private final Map<String, ClanHome> homes;
-    private int level;
-    private int exp;
-    private double bankBalance;
-    private int kills;
-    private int deaths;
-    private int rivalKills;
+    private volatile int level;
+    private volatile int exp;
+    private volatile double bankBalance;
+    private volatile int kills;
+    private volatile int deaths;
+    private volatile int rivalKills;
 
     public Clan(String name, String tag, UUID owner) {
         this(name, tag, owner, false, System.currentTimeMillis(), 0, 0, 0);
@@ -46,15 +48,31 @@ public class Clan {
         this.kills = kills;
         this.deaths = deaths;
         this.rivalKills = rivalKills;
-        this.members = new HashMap<>();
-        this.pendingInvites = new HashSet<>();
-        this.joinRequests = new HashSet<>();
-        this.allies = new HashSet<>();
-        this.homes = new LinkedHashMap<>();
-        this.flags = new EnumMap<>(ClanFlag.class);
+        this.members = new java.util.concurrent.ConcurrentHashMap<>();
+        this.pendingInvites = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        this.joinRequests = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        this.allies = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        this.homes = new java.util.concurrent.ConcurrentSkipListMap<>();
+        this.flags = new java.util.concurrent.ConcurrentHashMap<>();
         initDefaultFlags();
         setFlag(ClanFlag.FRIENDLY_FIRE, friendlyFire);
     }
+
+    public synchronized boolean isActive() { return active; }
+
+    public synchronized boolean deactivate() {
+        if (bankTransfer || !active) return false;
+        active = false;
+        return true;
+    }
+
+    public synchronized boolean beginBankTransfer() {
+        if (bankTransfer || !active) return false;
+        bankTransfer = true;
+        return true;
+    }
+
+    public synchronized void endBankTransfer() { bankTransfer = false; }
 
     public String getName() {
         return name;
@@ -181,7 +199,7 @@ public class Clan {
     }
 
     public boolean isAlly(String clanName) {
-        return clanName != null && allies.contains(clanName.toLowerCase());
+        return clanName != null && allies.contains(clanName.toLowerCase(java.util.Locale.ROOT));
     }
 
     public Set<String> getAllies() {
@@ -190,13 +208,13 @@ public class Clan {
 
     public void addAlly(String clanName) {
         if (clanName != null) {
-            allies.add(clanName.toLowerCase());
+            allies.add(clanName.toLowerCase(java.util.Locale.ROOT));
         }
     }
 
     public void removeAlly(String clanName) {
         if (clanName != null) {
-            allies.remove(clanName.toLowerCase());
+            allies.remove(clanName.toLowerCase(java.util.Locale.ROOT));
         }
     }
 
@@ -278,12 +296,12 @@ public class Clan {
         this.kills = Math.max(0, kills);
     }
 
-    public void addKill() {
-        this.kills++;
+    public synchronized void addKill() {
+        this.kills = (int) Math.min(Integer.MAX_VALUE, (long) kills + 1);
     }
 
-    public void addKills(int amount) {
-        this.kills += Math.max(0, amount);
+    public synchronized void addKills(int amount) {
+        this.kills = (int) Math.min(Integer.MAX_VALUE, (long) kills + Math.max(0, amount));
     }
 
     public int getDeaths() {
@@ -294,12 +312,12 @@ public class Clan {
         this.deaths = Math.max(0, deaths);
     }
 
-    public void addDeath() {
-        this.deaths++;
+    public synchronized void addDeath() {
+        this.deaths = (int) Math.min(Integer.MAX_VALUE, (long) deaths + 1);
     }
 
-    public void addDeaths(int amount) {
-        this.deaths += Math.max(0, amount);
+    public synchronized void addDeaths(int amount) {
+        this.deaths = (int) Math.min(Integer.MAX_VALUE, (long) deaths + Math.max(0, amount));
     }
 
     public int getRivalKills() {
@@ -310,12 +328,12 @@ public class Clan {
         this.rivalKills = Math.max(0, rivalKills);
     }
 
-    public void addRivalKill() {
-        this.rivalKills++;
+    public synchronized void addRivalKill() {
+        this.rivalKills = (int) Math.min(Integer.MAX_VALUE, (long) rivalKills + 1);
     }
 
-    public void addRivalKills(int amount) {
-        this.rivalKills += Math.max(0, amount);
+    public synchronized void addRivalKills(int amount) {
+        this.rivalKills = (int) Math.min(Integer.MAX_VALUE, (long) rivalKills + Math.max(0, amount));
     }
 
     public double getKDR() {
@@ -345,8 +363,8 @@ public class Clan {
         this.exp = Math.max(0, exp);
     }
 
-    public void addExp(int amount) {
-        this.exp += Math.max(0, amount);
+    public synchronized void addExp(int amount) {
+        this.exp = (int) Math.min(Integer.MAX_VALUE, (long) exp + Math.max(0, amount));
     }
 
     public double getBankBalance() {
@@ -381,23 +399,23 @@ public class Clan {
 
     public ClanHome getHome(String name) {
         if (name == null) return null;
-        return homes.get(name.toLowerCase());
+        return homes.get(name.toLowerCase(java.util.Locale.ROOT));
     }
 
     public void setHome(ClanHome home) {
         if (home != null) {
-            homes.put(home.getName().toLowerCase(), home);
+            homes.put(home.getName().toLowerCase(java.util.Locale.ROOT), home);
         }
     }
 
     public boolean removeHome(String name) {
         if (name == null) return false;
-        return homes.remove(name.toLowerCase()) != null;
+        return homes.remove(name.toLowerCase(java.util.Locale.ROOT)) != null;
     }
 
     public boolean hasHome(String name) {
         if (name == null) return false;
-        return homes.containsKey(name.toLowerCase());
+        return homes.containsKey(name.toLowerCase(java.util.Locale.ROOT));
     }
 
     public int getHomeCount() {

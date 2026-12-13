@@ -69,23 +69,23 @@ public abstract class SubCommand {
     }
 
     protected void sendNoPermission(CommandSender sender) {
-        sender.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(sender, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager().getNoPermission()));
     }
 
     protected void sendConsoleNotAllowed(CommandSender sender) {
-        sender.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(sender, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager().getMsgConsole()));
     }
 
     protected void sendPrefixMessage(CommandSender sender, String message) {
-        sender.sendMessage(MessageUtils.toComponent(plugin.getMainConfigManager().getPrefix() + message));
+        MessageUtils.send(sender, MessageUtils.toComponent(plugin.getMainConfigManager().getPrefix() + message));
     }
 
     protected List<String> filterCompletions(List<String> completions, String input) {
         List<String> filtered = new ArrayList<>();
         for (String completion : completions) {
-            if (completion.toLowerCase().startsWith(input.toLowerCase())) {
+            if (completion.toLowerCase(java.util.Locale.ROOT).startsWith(input.toLowerCase(java.util.Locale.ROOT))) {
                 filtered.add(completion);
             }
         }

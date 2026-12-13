@@ -1,6 +1,13 @@
 # Todos los mensajes soportan MiniMessage (<red>, <bold>, <gradient:#c1:#c2>texto</gradient>, <rainbow>),
 # etiquetas interactivas (<click:run_command:/cmd>, <hover:show_text:'tooltip'>) y códigos legacy (&a, &#rrggbb).
 messages:
+  reload-invalid: '&cNo se pudo recargar. Revisa el registro del servidor.'
+  storage-loading: '&eLos clanes se están cargando. Inténtalo en unos segundos.'
+  home-teleport-failed: '&cNo se pudo completar el teletransporte.'
+  bank-busy: '&cHay una transferencia bancaria pendiente en este clan.'
+  bank-unavailable: '&cEl banco necesita Vault y un proveedor de economía activo.'
+  chest-busy: '&eOtro miembro está usando el cofre del clan.'
+  chest-unavailable: '&cNo se pudo abrir el cofre. Los datos guardados se han conservado.'
   no-permission: '&cNo tienes permiso para ejecutar este comando.'
   plugin-reload: '&aPlugin recargado exitosamente.'
   message-console: '&cEste comando solo puede ser ejecutado por jugadores.'
@@ -157,7 +164,7 @@ messages:
   usage-bank-deposit: "&cUso: /clan bank deposit <monto>"
   usage-bank-withdraw: "&cUso: /clan bank withdraw <monto>"
   invalid-number: "&cIngresa un monto numérico válido."
-  invalid-amount: "&cEl monto debe ser mayor a 0."
+  invalid-amount: '&cUsa un importe positivo de hasta 1000000000 con un máximo de dos decimales.'
   bank-insufficient-player: "&cNo tienes suficiente dinero para realizar este depósito."
   bank-insufficient-clan: "&cEl banco del clan no dispone de fondos suficientes."
   bank-no-permission: "&cSolo los líderes y moderadores pueden retirar fondos del banco."

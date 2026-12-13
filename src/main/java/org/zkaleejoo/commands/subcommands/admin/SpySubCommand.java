@@ -33,7 +33,7 @@ public class SpySubCommand extends SubCommand {
 
         boolean newState;
         if (args.length >= 2) {
-            String state = args[1].toLowerCase();
+            String state = args[1].toLowerCase(java.util.Locale.ROOT);
             newState = state.equals("on") || state.equals("true") || state.equals("enable")
                     || state.equals("1");
             clanManager.setSpyMode(player.getUniqueId(), newState);
@@ -42,11 +42,11 @@ public class SpySubCommand extends SubCommand {
         }
 
         if (newState) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("spy-enabled", "&aClan chat spy mode enabled.")));
         } else {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("spy-disabled", "&cClan chat spy mode disabled.")));
         }

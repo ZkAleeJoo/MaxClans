@@ -32,24 +32,26 @@ public class UpdateChecker {
 
                 int statusCode = connection.getResponseCode();
                 if (statusCode < 200 || statusCode >= 300) {
-                    plugin.getLogger().warning("Could not check updates from BBB. HTTP " + statusCode);
+                    plugin.getLogger().warning("Could not check updates from the version endpoint. HTTP " + statusCode);
                     return;
                 }
 
                 try (BufferedReader reader = new BufferedReader(
                         new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                    String latestVersion = reader.readLine();
+                    char[] value = new char[80];
+                    int length = reader.read(value);
+                    String latestVersion = length > 0 && length < value.length ? new String(value, 0, length) : null;
                     if (latestVersion != null && !latestVersion.isBlank()) {
                         String trimmedVersion = latestVersion.trim();
-                        if (plugin.isEnabled()) {
+                        if (plugin.isEnabled() && trimmedVersion.matches("[0-9]+(?:\\.[0-9]+){1,3}(?:[-+][A-Za-z0-9.-]+)?")) {
                             FoliaCompat.runGlobal(plugin, () -> consumer.accept(trimmedVersion));
                         }
                     } else {
-                        plugin.getLogger().info("The version in BBB is empty");
+                        plugin.getLogger().info("The version in the version endpoint is empty");
                     }
                 }
             } catch (Exception exception) {
-                plugin.getLogger().info("Could not connect to BBB to check for updates: " + exception.getMessage());
+                plugin.getLogger().info("Could not connect to the version endpoint to check for updates: " + exception.getMessage());
             } finally {
                 if (connection != null) {
                     connection.disconnect();

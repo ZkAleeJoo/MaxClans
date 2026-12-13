@@ -27,14 +27,14 @@ public class FlagSubCommand extends SubCommand {
         Player player = (Player) sender;
         Clan clan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
         if (clan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("not-in-clan", "&cYou are not in a clan.")));
             return;
         }
 
         if (args.length < 2) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("usage-flag", "&cUsage: /clan flag <flag> [on|off|toggle]")));
             return;
@@ -42,7 +42,7 @@ public class FlagSubCommand extends SubCommand {
 
         ClanFlag flag = ClanFlag.fromKey(args[1]);
         if (flag == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("invalid-flag",
                                     "&cInvalid flag name. Available: friendly_fire, open_join, ally_damage, member_invites, visible_in_list, public_home, spy_chat")));
@@ -50,7 +50,7 @@ public class FlagSubCommand extends SubCommand {
         }
 
         if (args.length >= 3) {
-            String state = args[2].toLowerCase();
+            String state = args[2].toLowerCase(java.util.Locale.ROOT);
             boolean newVal;
             if (state.equals("on") || state.equals("true") || state.equals("enable") || state.equals("1")) {
                 newVal = true;

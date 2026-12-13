@@ -29,7 +29,7 @@ public class DenyRequestSubCommand extends SubCommand {
         Player player = (Player) sender;
 
         if (args.length < 2) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("usage-denyrequest", "&cUsage: /clan denyrequest <player>")));
             return;

@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ClanTeleportManager {
 
     private final MaxClans plugin;
+    private final java.util.Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, PendingTeleport> pendingTeleports = new ConcurrentHashMap<>();
 
@@ -28,6 +29,7 @@ public class ClanTeleportManager {
         private final String clanName;
         private int secondsRemaining;
         private WrappedTask task;
+        private boolean cancelled;
 
         public PendingTeleport(UUID playerUuid, Location initialLocation, Location targetLocation,
                                String homeName, String clanName, int secondsRemaining) {
@@ -67,11 +69,14 @@ public class ClanTeleportManager {
             this.secondsRemaining--;
         }
 
-        public void setTask(WrappedTask task) {
-            this.task = task;
+        public synchronized void setTask(WrappedTask task) {
+            // A remote disband can cancel the warmup while the entity task is being registered.
+            if (cancelled) task.cancel();
+            else this.task = task;
         }
 
-        public void cancelTask() {
+        public synchronized void cancelTask() {
+            cancelled = true;
             if (task != null) {
                 task.cancel();
                 task = null;
@@ -122,6 +127,11 @@ public class ClanTeleportManager {
         }
     }
 
+    public void pruneCooldowns() {
+        long now = System.currentTimeMillis();
+        cooldowns.values().removeIf(expiry -> expiry <= now);
+    }
+
     public void resetCooldown(UUID uuid) {
         cooldowns.remove(uuid);
     }
@@ -129,10 +139,11 @@ public class ClanTeleportManager {
     public void startTeleport(Player player, Clan clan, ClanHome home) {
         UUID uuid = player.getUniqueId();
 
+        if (inFlight.contains(uuid) || !canTeleport(player, clan, home)) return;
         if (isOnCooldown(player)) {
             long remaining = getRemainingCooldownSeconds(uuid);
             String timeStr = formatRemainingTime(remaining);
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("home-cooldown",
                                     "&cYou must wait {time} before teleporting again.")
@@ -144,7 +155,7 @@ public class ClanTeleportManager {
 
         Location targetLocation = home.toLocation();
         if (targetLocation == null || targetLocation.getWorld() == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("home-world-not-found",
                                     "&cThe world for this clan home is currently not loaded.")));
@@ -155,12 +166,11 @@ public class ClanTeleportManager {
         int warmupSeconds = plugin.getMainConfigManager().getHomeWarmupSeconds();
         boolean bypassWarmup = player.hasPermission("maxclans.bypass.warmup");
 
+        cancelSilently(uuid);
         if (warmupSeconds <= 0 || bypassWarmup) {
             executeTeleport(player, targetLocation, home.getName());
             return;
         }
-
-        cancelSilently(uuid);
 
         PendingTeleport pending = new PendingTeleport(
                 uuid,
@@ -173,7 +183,7 @@ public class ClanTeleportManager {
 
         pendingTeleports.put(uuid, pending);
 
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() +
                         plugin.getMainConfigManager().getMessage("home-warmup-start",
                                 "&aTeleporting to '&f{home}&a' in &e{seconds}s&a... Do not move or take damage!")
@@ -183,7 +193,7 @@ public class ClanTeleportManager {
 
         WrappedTask task = FoliaCompat.runForEntityTimer(plugin, player, () -> {
             PendingTeleport current = pendingTeleports.get(uuid);
-            if (current == null) {
+            if (current != pending) {
                 return;
             }
 
@@ -198,22 +208,53 @@ public class ClanTeleportManager {
                 SoundUtils.playSound(player, "BLOCK_NOTE_BLOCK_HAT", 0.5f, 1.5f);
             } else {
                 cancelSilently(uuid);
-                executeTeleport(player, current.getTargetLocation(), current.getHomeName());
+                if (canTeleport(player, clan, home))
+                    executeTeleport(player, current.getTargetLocation(), current.getHomeName());
             }
         }, 20L, 20L);
 
         pending.setTask(task);
     }
 
+    private boolean canTeleport(Player player, Clan clan, ClanHome home) {
+        Clan member = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
+        return member != null && member.isActive() && clan.isActive() && clan.getHome(home.getName()) == home
+                && player.hasPermission("maxclans.command.home")
+                && (member == clan || player.hasPermission("maxclans.admin")
+                || (member.isAlly(clan.getName()) && clan.isPublicHome() && plugin.getMainConfigManager().isHomeAllowAlliesIfPublic()));
+    }
+
     private void executeTeleport(Player player, Location targetLocation, String homeName) {
-        FoliaCompat.teleport(player, targetLocation);
+        UUID id = player.getUniqueId();
+        if (!inFlight.add(id)) return;
+        try {
+            FoliaCompat.teleport(player, targetLocation).whenComplete((success, failure) -> {
+                if (Boolean.TRUE.equals(success)) setCooldown(id);
+                inFlight.remove(id);
+                if (!plugin.isEnabled()) return;
+                FoliaCompat.runForEntity(plugin, player, () -> {
+                    if (!player.isOnline()) return;
+                    if (!Boolean.TRUE.equals(success) || failure != null) {
+                        MessageUtils.sendMessage(player, plugin.getMainConfigManager().getMessage("home-teleport-failed", "&cTeleportation failed."));
+                        return;
+                    }
+                    onTeleported(player, homeName);
+                });
+            });
+        } catch (RuntimeException failure) {
+            inFlight.remove(id);
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Clan home teleport failed", failure);
+            MessageUtils.sendMessage(player, plugin.getMainConfigManager().getMessage("home-teleport-failed", "&cTeleportation failed."));
+        }
+    }
+
+    private void onTeleported(Player player, String homeName) {
         SoundUtils.playSound(player, "ENTITY_ENDERMAN_TELEPORT", 1.0f, 1.0f);
-        player.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(player, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() +
                         plugin.getMainConfigManager().getMessage("home-teleported",
                                 "&aTeleported to clan home '&f{home}&a'!")
                                 .replace("{home}", homeName)));
-        setCooldown(player.getUniqueId());
     }
 
     public void cancelOnMove(Player player) {
@@ -224,7 +265,7 @@ public class ClanTeleportManager {
         if (pending != null) {
             pending.cancelTask();
             SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.8f);
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("home-teleport-cancelled-move",
                                     "&cTeleportation cancelled because you moved!")));
@@ -239,7 +280,7 @@ public class ClanTeleportManager {
         if (pending != null) {
             pending.cancelTask();
             SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.8f);
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("home-teleport-cancelled-damage",
                                     "&cTeleportation cancelled because you took damage!")));
@@ -259,6 +300,7 @@ public class ClanTeleportManager {
         }
         pendingTeleports.clear();
         cooldowns.clear();
+        inFlight.clear();
     }
 
     private String formatRemainingTime(long seconds) {

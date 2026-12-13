@@ -27,7 +27,7 @@ public enum TopSortType {
 
     public static TopSortType fromKey(String key) {
         if (key == null) return null;
-        String clean = key.trim().toLowerCase();
+        String clean = key.trim().toLowerCase(java.util.Locale.ROOT);
         for (TopSortType type : values()) {
             if (type.key.equalsIgnoreCase(clean) || type.name().equalsIgnoreCase(clean)) {
                 return type;

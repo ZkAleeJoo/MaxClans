@@ -34,7 +34,7 @@ public enum ClanFlag {
 
     public static ClanFlag fromKey(String key) {
         if (key == null) return null;
-        String clean = key.trim().toLowerCase().replace("-", "_").replace(" ", "_");
+        String clean = key.trim().toLowerCase(java.util.Locale.ROOT).replace("-", "_").replace(" ", "_");
         if (clean.equals("ff") || clean.equals("friendlyfire")) {
             return FRIENDLY_FIRE;
         }

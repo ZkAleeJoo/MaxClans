@@ -41,7 +41,7 @@ public class MainConfigManager {
     private boolean homeCancelOnDamage;
     private boolean homeAllowAlliesIfPublic;
     private int homeDefaultMax;
-    private final java.util.NavigableMap<Integer, Integer> homeLevelMax = new java.util.TreeMap<>();
+    private final java.util.NavigableMap<Integer, Integer> homeLevelMax = new java.util.concurrent.ConcurrentSkipListMap<>();
 
     public MainConfigManager(MaxClans plugin) {
         this.plugin = plugin;
@@ -67,9 +67,15 @@ public class MainConfigManager {
 
         selectedLanguage = config.getString("general.language", "en");
 
+        if (!selectedLanguage.matches("[A-Za-z0-9_-]{1,32}") || (!selectedLanguage.equals("en") && !selectedLanguage.equals("es")
+                && !new java.io.File(plugin.getDataFolder(), "lang/messages_" + selectedLanguage + ".yml").isFile())) {
+            plugin.getLogger().warning("Invalid or missing language file. Using English.");
+            selectedLanguage = "en";
+        }
         String langPath = "messages_" + selectedLanguage + ".yml";
-        langFile = new CustomConfig(langPath, "lang", plugin, false);
-        langFile.registerConfig();
+        CustomConfig nextLanguage = new CustomConfig(langPath, "lang", plugin, false);
+        nextLanguage.registerConfig();
+        langFile = nextLanguage;
         FileConfiguration lang = langFile.getConfig();
 
         prefix = config.getString("general.prefix", "&#7DD3FC&lMaxClans &#94A3B8» ");
@@ -118,10 +124,9 @@ public class MainConfigManager {
     }
 
     public void reloadConfig() {
-        configFile.reloadConfig();
-        menusFile.reloadConfig();
+        if (!configFile.reloadConfig() || !menusFile.reloadConfig()) throw new IllegalStateException("Invalid configuration");
         if (placeholdersFile != null) {
-            placeholdersFile.reloadConfig();
+            if (!placeholdersFile.reloadConfig()) throw new IllegalStateException("Invalid placeholders.yml");
         }
         loadConfig();
     }

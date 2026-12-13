@@ -22,6 +22,8 @@ database:
   host: 'localhost'
   port: 3306
   name: 'maxclans'
+  # For authenticated TLS, use VERIFY_IDENTITY and configure the JVM trust store.
+  ssl-mode: 'PREFERRED'
   username: 'root'
   password: ''
 

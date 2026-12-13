@@ -113,7 +113,7 @@ public class MainCommand implements CommandExecutor, TabCompleter {
     public boolean onCommand(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 0) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(sender, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager().getMsgConsole()));
                 return true;
             }
@@ -130,7 +130,7 @@ public class MainCommand implements CommandExecutor, TabCompleter {
 
         SubCommand subCommand = getSubCommand(args[0]);
         if (subCommand == null) {
-            sender.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(sender, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getSubcommandInvalid()));
             return true;
@@ -142,7 +142,7 @@ public class MainCommand implements CommandExecutor, TabCompleter {
         }
 
         if (subCommand.isPlayerOnly() && !(sender instanceof Player)) {
-            sender.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(sender, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager().getMsgConsole()));
             return true;
         }
@@ -156,14 +156,15 @@ public class MainCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             List<String> completions = new ArrayList<>();
             for (SubCommand subCommand : subCommands) {
-                completions.addAll(subCommand.getTabSuggestions(sender));
+                if (!subCommand.isPlayerOnly() || sender instanceof Player)
+                    completions.addAll(subCommand.getTabSuggestions(sender));
             }
             return filterCompletions(completions, args[0]);
         }
 
         if (args.length >= 2) {
             SubCommand subCommand = getSubCommand(args[0]);
-            if (subCommand != null && subCommand.hasPermission(sender)) {
+            if (subCommand != null && (!subCommand.isPlayerOnly() || sender instanceof Player) && subCommand.hasPermission(sender)) {
                 return subCommand.tabComplete(sender, args);
             }
         }
@@ -176,14 +177,14 @@ public class MainCommand implements CommandExecutor, TabCompleter {
     }
 
     private void sendNoPermission(CommandSender sender) {
-        sender.sendMessage(MessageUtils.toComponent(
+        MessageUtils.send(sender, MessageUtils.toComponent(
                 plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager().getNoPermission()));
     }
 
     private List<String> filterCompletions(List<String> completions, String input) {
         List<String> filtered = new ArrayList<>();
         for (String completion : completions) {
-            if (completion.toLowerCase().startsWith(input.toLowerCase())) {
+            if (completion.toLowerCase(java.util.Locale.ROOT).startsWith(input.toLowerCase(java.util.Locale.ROOT))) {
                 filtered.add(completion);
             }
         }

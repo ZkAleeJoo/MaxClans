@@ -38,7 +38,7 @@ public class HomeSubCommand extends SubCommand {
         Clan playerClan = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
 
         if (playerClan == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() +
                             plugin.getMainConfigManager().getMessage("not-in-clan", "&cYou are not in a clan.")));
             SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
@@ -50,7 +50,7 @@ public class HomeSubCommand extends SubCommand {
 
         if (args.length < 2) {
             if (playerClan.getHomeCount() == 0) {
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() +
                                 plugin.getMainConfigManager().getMessage("home-none-set",
                                         "&cYour clan does not have any homes set. Use &e/clan sethome [name] &cto set one.")));
@@ -59,12 +59,12 @@ public class HomeSubCommand extends SubCommand {
             }
 
             if (playerClan.getHomeCount() == 1) {
-                targetHome = playerClan.getHomes().values().iterator().next();
+                targetHome = playerClan.getHomes().values().stream().findFirst().orElse(null);
             } else if (playerClan.hasHome("default")) {
                 targetHome = playerClan.getHome("default");
             } else {
                 String homesList = String.join(", ", playerClan.getHomeNames());
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() +
                                 plugin.getMainConfigManager().getMessage("home-specify-name",
                                         "&cYour clan has multiple homes: {homes}. Specify one with &e/clan home <name>&c.")
@@ -90,7 +90,7 @@ public class HomeSubCommand extends SubCommand {
                             String otherHomeName = args[2].trim();
                             targetHome = otherClan.getHome(otherHomeName);
                             if (targetHome == null) {
-                                player.sendMessage(MessageUtils.toComponent(
+                                MessageUtils.send(player, MessageUtils.toComponent(
                                         plugin.getMainConfigManager().getPrefix() +
                                                 plugin.getMainConfigManager().getMessage("home-not-found",
                                                         "&cClan home '&f{home}&c' does not exist.")
@@ -100,7 +100,7 @@ public class HomeSubCommand extends SubCommand {
                             }
                         } else {
                             if (otherClan.getHomeCount() == 0) {
-                                player.sendMessage(MessageUtils.toComponent(
+                                MessageUtils.send(player, MessageUtils.toComponent(
                                         plugin.getMainConfigManager().getPrefix() +
                                                 plugin.getMainConfigManager().getMessage("home-none-set",
                                                         "&cThat clan does not have any homes set.")));
@@ -108,12 +108,12 @@ public class HomeSubCommand extends SubCommand {
                                 return;
                             }
                             if (otherClan.getHomeCount() == 1) {
-                                targetHome = otherClan.getHomes().values().iterator().next();
+                                targetHome = otherClan.getHomes().values().stream().findFirst().orElse(null);
                             } else if (otherClan.hasHome("default")) {
                                 targetHome = otherClan.getHome("default");
                             } else {
                                 String homesList = String.join(", ", otherClan.getHomeNames());
-                                player.sendMessage(MessageUtils.toComponent(
+                                MessageUtils.send(player, MessageUtils.toComponent(
                                         plugin.getMainConfigManager().getPrefix() +
                                                 plugin.getMainConfigManager().getMessage("home-specify-name",
                                                         "&cClan '{clan}' has multiple homes: {homes}. Specify one with &e/clan home {clan} <name>&c.")
@@ -124,14 +124,14 @@ public class HomeSubCommand extends SubCommand {
                             }
                         }
                     } else if (!isAlly) {
-                        player.sendMessage(MessageUtils.toComponent(
+                        MessageUtils.send(player, MessageUtils.toComponent(
                                 plugin.getMainConfigManager().getPrefix() +
                                         plugin.getMainConfigManager().getMessage("home-ally-not-allowed",
                                                 "&cYou can only teleport to bases of allied clans with public homes.")));
                         SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 0.9f);
                         return;
                     } else {
-                        player.sendMessage(MessageUtils.toComponent(
+                        MessageUtils.send(player, MessageUtils.toComponent(
                                 plugin.getMainConfigManager().getPrefix() +
                                         plugin.getMainConfigManager().getMessage("home-not-public",
                                                 "&cThat allied clan has disabled public home access.")));
@@ -139,7 +139,7 @@ public class HomeSubCommand extends SubCommand {
                         return;
                     }
                 } else {
-                    player.sendMessage(MessageUtils.toComponent(
+                    MessageUtils.send(player, MessageUtils.toComponent(
                             plugin.getMainConfigManager().getPrefix() +
                                     plugin.getMainConfigManager().getMessage("home-not-found",
                                             "&cClan home '&f{home}&c' does not exist.")

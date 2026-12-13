@@ -49,16 +49,16 @@ public class FlagsSubCommand extends SubCommand {
             boolean canAccess = player.hasPermission("maxclans.admin")
                     || (cp != null && cp.hasRoleAtLeast(ClanRole.MODERATOR));
             if (canAccess) {
-                String sub = args.length > 0 ? args[0].toLowerCase() : "flags";
+                String sub = args.length > 0 ? args[0].toLowerCase(java.util.Locale.ROOT) : "flags";
                 plugin.getMenuBuilder().openMenu(player, sub.equals("flags") ? "flags" : "settings", clan);
             } else {
-                player.sendMessage(MessageUtils.toComponent(
+                MessageUtils.send(player, MessageUtils.toComponent(
                         plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                                 .getMessage("no-flag-permission",
                                         "&cOnly clan leaders and moderators can access clan settings.")));
             }
         } else {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix() + plugin.getMainConfigManager()
                             .getMessage("not-in-clan", "&cYou are not in a clan.")));
         }

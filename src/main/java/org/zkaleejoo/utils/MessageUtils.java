@@ -15,7 +15,6 @@ import org.bukkit.entity.Player;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-@SuppressWarnings("null")
 public class MessageUtils {
 
     private static final int CENTER_PX = 154;
@@ -36,7 +35,6 @@ public class MessageUtils {
             .resolver(StandardTags.rainbow())
             .resolver(StandardTags.transition())
             .resolver(StandardTags.reset())
-            .resolver(StandardTags.sequentialHead())
             .build();
 
     private static final MiniMessage SAFE_MINI_MESSAGE = MiniMessage.builder()
@@ -181,6 +179,27 @@ public class MessageUtils {
         return INTERACTIVE_TAGS_PATTERN.matcher(message).replaceAll("");
     }
 
+    public static String safeFormatting(String input) {
+        // Escape unknown tags at the input boundary, keeping legacy colors and compact
+        // gradients.
+
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+            if (ch == '<') {
+                int end = input.indexOf('>', i + 1);
+                if (end < 0)
+                    return sanitizeToMiniMessage(input);
+                String tag = input.substring(i + 1, end).replaceFirst("^/", "");
+                int separator = tag.indexOf(':');
+                String name = (separator < 0 ? tag : tag.substring(0, separator)).toLowerCase(java.util.Locale.ROOT);
+                if (name.startsWith("!") || !SAFE_TAG_RESOLVER.has(name) || tag.contains("<") || tag.contains("\\")) {
+                    return sanitizeToMiniMessage(input);
+                }
+            }
+        }
+        return input;
+    }
+
     public static String sanitizeToMiniMessage(String message) {
         if (message == null || message.isEmpty()) {
             return "";
@@ -208,6 +227,28 @@ public class MessageUtils {
         return LEGACY_SERIALIZER.serialize(toComponent(message));
     }
 
+    public static String toLegacy(Component component) {
+        return LEGACY_SERIALIZER.serialize(component);
+    }
+
+    public static void send(CommandSender sender, Component component) {
+        if (sender instanceof Player player) {
+            if (FoliaCompat.isFolia() && !FoliaCompat.owns(player)) {
+                FoliaCompat.runForEntity(org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(MessageUtils.class),
+                        player, () -> send(player, component));
+                return;
+            }
+            player.spigot().sendMessage(toBungee(component));
+        } else {
+            sender.sendMessage(toLegacy(component));
+        }
+    }
+
+    public static net.md_5.bungee.api.chat.BaseComponent[] toBungee(Component component) {
+        String json = net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(component);
+        return net.md_5.bungee.chat.ComponentSerializer.parse(json);
+    }
+
     public static String toLegacy(String message) {
         return getColoredMessage(message);
     }
@@ -230,21 +271,21 @@ public class MessageUtils {
         if (sender == null || message == null || message.isEmpty()) {
             return;
         }
-        sender.sendMessage(toComponent(message));
+        MessageUtils.send(sender, toComponent(message));
     }
 
     public static void sendMessage(Player player, String message) {
         if (player == null || message == null || message.isEmpty()) {
             return;
         }
-        player.sendMessage(toComponent(message));
+        MessageUtils.send(player, toComponent(message));
     }
 
     public static void broadcast(String message) {
         if (message == null || message.isEmpty()) {
             return;
         }
-        Bukkit.broadcast(toComponent(message));
+        Bukkit.broadcastMessage(toLegacy(message));
     }
 
     public static void broadcastToPlayersOnly(String message) {
@@ -254,7 +295,7 @@ public class MessageUtils {
         Component component = toComponent(message);
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (player != null) {
-                player.sendMessage(component);
+                MessageUtils.send(player, component);
             }
         }
     }
@@ -348,6 +389,6 @@ public class MessageUtils {
         if (player == null || button1 == null || button2 == null) {
             return;
         }
-        player.sendMessage(buildCenteredButtonRow(button1, button2, 6));
+        MessageUtils.send(player, buildCenteredButtonRow(button1, button2, 6));
     }
 }

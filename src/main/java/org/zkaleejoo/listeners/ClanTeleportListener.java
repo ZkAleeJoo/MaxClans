@@ -51,10 +51,13 @@ public class ClanTeleportListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
+        plugin.getClanManager().removePendingCreation(event.getPlayer().getUniqueId());
+        plugin.getClanManager().setSpyMode(event.getPlayer().getUniqueId(), false);
+        plugin.getStatistics().refresh(event.getPlayer());
         plugin.getClanTeleportManager().cancelSilently(event.getPlayer().getUniqueId());
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerKick(PlayerKickEvent event) {
         plugin.getClanTeleportManager().cancelSilently(event.getPlayer().getUniqueId());
     }

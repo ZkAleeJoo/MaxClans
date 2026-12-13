@@ -12,31 +12,36 @@ import org.zkaleejoo.models.ClanRole;
 import org.zkaleejoo.models.TopSortType;
 import org.zkaleejoo.utils.MessageUtils;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
+import java.time.Instant;
 import java.util.Objects;
 
 public class PlaceholderManager {
 
     private final MaxClans plugin;
-    private SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy");
-    private String tagFormat = "&#8727F5[{tag}]";
-    private String outputFormatMode = "minimessage";
+    private volatile DateTimeFormatter dateFormat = formatter("dd/MM/yyyy");
+    private volatile String tagFormat = "&#8727F5[{tag}]";
+    private volatile String outputFormatMode = "minimessage";
 
     public PlaceholderManager(MaxClans plugin) {
         this.plugin = plugin;
     }
 
+    private static DateTimeFormatter formatter(String pattern) {
+        return DateTimeFormatter.ofPattern(pattern).withZone(ZoneId.systemDefault());
+    }
+
     public void loadConfig(FileConfiguration config) {
         String pattern = config.getString("placeholders.date-format", "dd/MM/yyyy");
         try {
-            this.dateFormat = new SimpleDateFormat(pattern);
+            this.dateFormat = formatter(pattern);
         } catch (Exception e) {
-            this.dateFormat = new SimpleDateFormat("dd/MM/yyyy");
+            this.dateFormat = formatter("dd/MM/yyyy");
         }
 
         this.tagFormat = config.getString("placeholders.tag-format", "&#8727F5[{tag}]");
-        this.outputFormatMode = config.getString("placeholders.format-mode", "minimessage").toLowerCase();
+        this.outputFormatMode = config.getString("placeholders.format-mode", "minimessage").toLowerCase(java.util.Locale.ROOT);
     }
 
     public boolean isMiniMessageMode() {
@@ -59,7 +64,7 @@ public class PlaceholderManager {
             lang = getActiveLanguage();
         }
         FileConfiguration config = plugin.getMainConfigManager().getConfigFile();
-        ConfigurationSection section = config.getConfigurationSection("placeholders.languages." + lang.toLowerCase());
+        ConfigurationSection section = config.getConfigurationSection("placeholders.languages." + lang.toLowerCase(java.util.Locale.ROOT));
         if (section == null) {
             section = config.getConfigurationSection("placeholders.languages.en");
         }
@@ -190,7 +195,7 @@ public class PlaceholderManager {
     }
 
     public String formatDate(long timestamp) {
-        return dateFormat.format(new Date(timestamp));
+        return dateFormat.format(Instant.ofEpochMilli(timestamp));
     }
 
     public String formatPlaytime(long ticks, String lang) {
@@ -319,7 +324,7 @@ public class PlaceholderManager {
             return "";
         }
 
-        String param = rawParam.toLowerCase();
+        String param = rawParam.toLowerCase(java.util.Locale.ROOT);
         String lang = getActiveLanguage();
 
         boolean forceMiniMessage = false;
@@ -501,35 +506,39 @@ public class PlaceholderManager {
 
         if (cleanParam.equals("kills") || cleanParam.equals("player_kills")) {
             try {
-                return String.valueOf(player.getStatistic(org.bukkit.Statistic.PLAYER_KILLS));
-            } catch (Exception ignored) {
+                return String.valueOf(plugin.getStatistics().get(player, org.bukkit.Statistic.PLAYER_KILLS));
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(java.util.logging.Level.FINE, "Player statistic unavailable", failure);
                 return "0";
             }
         }
 
         if (cleanParam.equals("deaths") || cleanParam.equals("player_deaths")) {
             try {
-                return String.valueOf(player.getStatistic(org.bukkit.Statistic.DEATHS));
-            } catch (Exception ignored) {
+                return String.valueOf(plugin.getStatistics().get(player, org.bukkit.Statistic.DEATHS));
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(java.util.logging.Level.FINE, "Player statistic unavailable", failure);
                 return "0";
             }
         }
 
         if (cleanParam.equals("kdr") || cleanParam.equals("player_kdr")) {
             try {
-                int kills = player.getStatistic(org.bukkit.Statistic.PLAYER_KILLS);
-                int deaths = player.getStatistic(org.bukkit.Statistic.DEATHS);
+                int kills = plugin.getStatistics().get(player, org.bukkit.Statistic.PLAYER_KILLS);
+                int deaths = plugin.getStatistics().get(player, org.bukkit.Statistic.DEATHS);
                 return formatKDR(kills, deaths);
-            } catch (Exception ignored) {
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(java.util.logging.Level.FINE, "Player statistic unavailable", failure);
                 return "0.00";
             }
         }
 
         if (cleanParam.equals("playtime") || cleanParam.equals("player_playtime")) {
             try {
-                int ticks = player.getStatistic(org.bukkit.Statistic.PLAY_ONE_MINUTE);
+                int ticks = plugin.getStatistics().get(player, org.bukkit.Statistic.PLAY_ONE_MINUTE);
                 return formatPlaytime(ticks, lang);
-            } catch (Exception ignored) {
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(java.util.logging.Level.FINE, "Player statistic unavailable", failure);
                 return "0m";
             }
         }

@@ -1,7 +1,7 @@
 package org.zkaleejoo.gui;
 
-import com.destroystokyo.paper.profile.PlayerProfile;
-import com.destroystokyo.paper.profile.ProfileProperty;
+import org.bukkit.profile.PlayerProfile;
+import org.bukkit.profile.PlayerTextures;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -29,13 +29,9 @@ import org.zkaleejoo.utils.MessageUtils;
 import org.zkaleejoo.utils.SoundUtils;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 @SuppressWarnings({ "unused", "null" })
 public class MenuBuilder {
-
-    private static final Map<UUID, PlayerProfile> PROFILE_CACHE_BY_UUID = new ConcurrentHashMap<>();
-    private static final Map<String, PlayerProfile> PROFILE_CACHE_BY_NAME = new ConcurrentHashMap<>();
 
     private final MaxClans plugin;
     private final NamespacedKey menuItemKey;
@@ -52,70 +48,11 @@ public class MenuBuilder {
             return;
         }
 
-        Player online = uuid != null ? Bukkit.getPlayer(uuid) : Bukkit.getPlayerExact(name);
-        if (online != null) {
-            PlayerProfile profile = online.getPlayerProfile();
-            skullMeta.setPlayerProfile(profile);
-            if (profile.hasTextures()) {
-                PROFILE_CACHE_BY_UUID.put(online.getUniqueId(), profile);
-                if (online.getName() != null) {
-                    PROFILE_CACHE_BY_NAME.put(online.getName().toLowerCase(), profile);
-                }
-            }
-            return;
-        }
-
         if (uuid != null) {
-            PlayerProfile cached = PROFILE_CACHE_BY_UUID.get(uuid);
-            if (cached != null) {
-                skullMeta.setPlayerProfile(cached);
-                return;
-            }
+            skullMeta.setOwningPlayer(Bukkit.getOfflinePlayer(uuid));
+        } else if (name.matches("[A-Za-z0-9_]{1,16}")) {
+            skullMeta.setOwnerProfile(Bukkit.createPlayerProfile(name));
         }
-        if (name != null) {
-            PlayerProfile cached = PROFILE_CACHE_BY_NAME.get(name.toLowerCase());
-            if (cached != null) {
-                skullMeta.setPlayerProfile(cached);
-                return;
-            }
-        }
-
-        PlayerProfile profile;
-        if (uuid != null && name != null && !name.trim().isEmpty()) {
-            profile = Bukkit.createProfile(uuid, name);
-        } else if (uuid != null) {
-            profile = Bukkit.createProfile(uuid);
-        } else {
-            profile = Bukkit.createProfile(name);
-        }
-
-        profile.completeFromCache();
-
-        if (profile.hasTextures()) {
-            if (uuid != null) {
-                PROFILE_CACHE_BY_UUID.put(uuid, profile);
-            }
-            if (name != null && !name.trim().isEmpty()) {
-                PROFILE_CACHE_BY_NAME.put(name.toLowerCase(), profile);
-            }
-        } else {
-            FoliaCompat.runAsync(plugin, () -> {
-                try {
-                    PlayerProfile completed = profile.clone();
-                    if (completed.complete(true)) {
-                        if (uuid != null) {
-                            PROFILE_CACHE_BY_UUID.put(uuid, completed);
-                        }
-                        if (completed.getName() != null) {
-                            PROFILE_CACHE_BY_NAME.put(completed.getName().toLowerCase(), completed);
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
-            });
-        }
-
-        skullMeta.setPlayerProfile(profile);
     }
 
     public List<Clan> getVisibleClansFor(Player player) {
@@ -176,20 +113,20 @@ public class MenuBuilder {
 
     public void openMenu(Player player, String menuId, Clan clan, int page, MemberSortType sortType,
             TopSortType topSortType) {
+        if (!canOpen(player, menuId, clan)) {
+            MessageUtils.sendMessage(player, plugin.getMainConfigManager().getNoPermission());
+            return;
+        }
         FileConfiguration menusConfig = plugin.getMainConfigManager().getMenusConfig();
         ConfigurationSection menuSection = menusConfig.getConfigurationSection("menus." + menuId);
 
         if (menuSection == null) {
-            player.sendMessage(MessageUtils.toComponent(
+            MessageUtils.send(player, MessageUtils.toComponent(
                     plugin.getMainConfigManager().getPrefix()
                             + plugin.getMainConfigManager().getMessage("menu-not-found", "&cMenu '{menu}' not found.")
                                     .replace("{menu}", menuId)));
             SoundUtils.playSound(player, "ENTITY_VILLAGER_NO", 1.0f, 1.0f);
             return;
-        }
-
-        if (clan != null && plugin.getClanChestManager() != null) {
-            plugin.getClanChestManager().preloadChest(clan);
         }
 
         int maxPages = 1;
@@ -228,8 +165,9 @@ public class MenuBuilder {
             size = 27;
         }
 
-        Inventory inventory = Bukkit.createInventory(holder, size, MessageUtils.toComponent(title));
+        Inventory inventory = Bukkit.createInventory(holder, size, MessageUtils.toLegacy(title));
         holder.setInventory(inventory);
+        holder.setViewerClan(clan);
 
         updateInventory(inventory, menuId, player, clan);
 
@@ -240,7 +178,33 @@ public class MenuBuilder {
             SoundUtils.playSound(player, openSound, volume, pitch);
         }
 
-        player.openInventory(inventory);
+        if (player.openInventory(inventory) == null) return;
+        int interval = menuSection.getInt("update_interval", 0);
+        if (interval > 0) holder.setRefresh(FoliaCompat.runForEntityTimer(plugin, player, () -> {
+            if (player.getOpenInventory().getTopInventory() != inventory) { holder.cancelRefresh(); return; }
+            Clan current = plugin.getClanManager().getClanByPlayer(player.getUniqueId());
+            if (current != clan || !canOpen(player, menuId, current)) player.closeInventory();
+            else updateInventory(inventory, menuId, player, current);
+        }, interval, interval));
+    }
+
+    public boolean canOpen(Player player, String menu, Clan clan) {
+        String node = switch (menu.toLowerCase(Locale.ROOT)) {
+            case "info", "members" -> "info";
+            case "clan_list", "clans" -> "list";
+            case "top", "clan_top" -> "top";
+            case "confirm-disband" -> "disband";
+            case "main", "create", "flags", "settings" -> menu.toLowerCase(Locale.ROOT);
+            default -> "main";
+        };
+        if (!player.hasPermission("maxclans.command." + node)) return false;
+        ClanPlayer member = clan == null ? null : clan.getMember(player.getUniqueId());
+        return switch (node) {
+            case "info" -> member != null;
+            case "settings", "flags" -> member != null && (member.hasRoleAtLeast(ClanRole.MODERATOR) || player.hasPermission("maxclans.admin"));
+            case "disband" -> member != null && member.isLeader();
+            default -> true;
+        };
     }
 
     public void updateInventory(Inventory inventory, String menuId, Player player, Clan clan) {
@@ -351,11 +315,11 @@ public class MenuBuilder {
         String fillerMaterial = menuSection.getString("filler", null);
         if (fillerMaterial != null && !fillerMaterial.equalsIgnoreCase("none")) {
             Material filler = Material.matchMaterial(fillerMaterial);
-            if (filler != null) {
+            if (filler != null && filler.isItem() && !filler.isAir()) {
                 ItemStack fillerItem = new ItemStack(filler);
                 ItemMeta fillerMeta = fillerItem.getItemMeta();
                 if (fillerMeta != null) {
-                    fillerMeta.displayName(MessageUtils.toComponent(" "));
+                    fillerMeta.setDisplayName(MessageUtils.toLegacy(MessageUtils.toComponent(" ")));
                     if (menuSection.getBoolean("filler_glow", false)) {
                         fillerMeta.addEnchant(Enchantment.UNBREAKING, 1, true);
                         fillerMeta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
@@ -373,13 +337,7 @@ public class MenuBuilder {
     }
 
     private int getSafeStatistic(OfflinePlayer player, org.bukkit.Statistic statistic) {
-        if (player == null)
-            return 0;
-        try {
-            return player.getStatistic(statistic);
-        } catch (Exception ignored) {
-            return 0;
-        }
+        return plugin.getStatistics().get(player, statistic);
     }
 
     private String applyMemberPlaceholders(String text, String memberName, String rawRole, String roleBadge,
@@ -497,6 +455,7 @@ public class MenuBuilder {
 
             ClanPlayer cp = sortedMembers.get(i);
             int targetSlot = memberSlots.get(slotIndex++);
+            if (targetSlot < 0 || targetSlot >= inventory.getSize()) continue;
             if (holder != null) {
                 holder.setMemberAtSlot(targetSlot, cp.getUuid());
             }
@@ -546,7 +505,7 @@ public class MenuBuilder {
                             replacePlaceholders(rawTitle, viewer, clan, page, holder),
                             memberName, rawRole, roleBadge, statusText, kdr, kills, deaths, playtimeFormatted,
                             joinedFormatted);
-                    skullMeta.displayName(MessageUtils.toComponentNoItalic(processedTitle));
+                    skullMeta.setDisplayName(MessageUtils.toLegacy(MessageUtils.toComponentNoItalic(processedTitle)));
 
                     List<String> rawLore = memberItemConfig.getStringList("lore");
                     List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
@@ -567,10 +526,10 @@ public class MenuBuilder {
                         lore.add(MessageUtils.toComponentNoItalic("&#94A3B8• &#FDA4AF/clan kick " + memberName));
                         lore.add(MessageUtils.toComponentNoItalic("&#94A3B8━━━━━━━━━━━━━━━━━━━━━"));
                     }
-                    skullMeta.lore(lore);
+                    skullMeta.setLore(lore.stream().map(MessageUtils::toLegacy).toList());
                 } else {
                     String title = roleBadge + " &#FFFFFF" + memberName;
-                    skullMeta.displayName(MessageUtils.toComponentNoItalic(title));
+                    skullMeta.setDisplayName(MessageUtils.toLegacy(MessageUtils.toComponentNoItalic(title)));
 
                     List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
                     lore.add(MessageUtils.toComponentNoItalic("&#94A3B8━━━━━━━━━━━━━━━━━━━━━"));
@@ -591,7 +550,7 @@ public class MenuBuilder {
                         lore.add(MessageUtils.toComponentNoItalic("&#94A3B8━━━━━━━━━━━━━━━━━━━━━"));
                     }
 
-                    skullMeta.lore(lore);
+                    skullMeta.setLore(lore.stream().map(MessageUtils::toLegacy).toList());
                 }
 
                 head.setItemMeta(skullMeta);
@@ -655,6 +614,7 @@ public class MenuBuilder {
 
             Clan clan = allClans.get(i);
             int targetSlot = clanSlots.get(slotIndex++);
+            if (targetSlot < 0 || targetSlot >= inventory.getSize()) continue;
             holder.setClanAtSlot(targetSlot, clan.getName());
 
             boolean hasStaff = plugin.getClanManager().hasOnlineStaff(clan);
@@ -713,7 +673,7 @@ public class MenuBuilder {
                         .replace("{clan_staff_status}", staffStatus)
                         .replace("%action_hint%", actionHint)
                         .replace("{action_hint}", actionHint);
-                skullMeta.displayName(MessageUtils.toComponentNoItalic(processedTitle));
+                skullMeta.setDisplayName(MessageUtils.toLegacy(MessageUtils.toComponentNoItalic(processedTitle)));
 
                 if (rawLore != null && !rawLore.isEmpty()) {
                     for (String line : rawLore) {
@@ -754,7 +714,7 @@ public class MenuBuilder {
                     }
                 }
 
-                skullMeta.lore(loreComponents);
+                skullMeta.setLore(loreComponents.stream().map(MessageUtils::toLegacy).toList());
                 head.setItemMeta(skullMeta);
             }
 
@@ -813,6 +773,7 @@ public class MenuBuilder {
             Clan clan = topClans.get(i);
             int rank = i + 1;
             int targetSlot = topSlots.get(slotIndex++);
+            if (targetSlot < 0 || targetSlot >= inventory.getSize()) continue;
             if (holder != null) {
                 holder.setClanAtSlot(targetSlot, clan.getName());
             }
@@ -856,7 +817,7 @@ public class MenuBuilder {
                             .replace("{rank}", String.valueOf(rank))
                             .replace("%top_rank%", String.valueOf(rank))
                             .replace("{top_rank}", String.valueOf(rank));
-                    skullMeta.displayName(MessageUtils.toComponentNoItalic(processedTitle));
+                    skullMeta.setDisplayName(MessageUtils.toLegacy(MessageUtils.toComponentNoItalic(processedTitle)));
 
                     List<String> rawLore = topItemConfig.getStringList("lore");
                     List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
@@ -870,10 +831,10 @@ public class MenuBuilder {
                                 .replace("{top_rank}", String.valueOf(rank));
                         lore.add(MessageUtils.toComponentNoItalic(processedLine));
                     }
-                    skullMeta.lore(lore);
+                    skullMeta.setLore(lore.stream().map(MessageUtils::toLegacy).toList());
                 } else {
-                    skullMeta.displayName(MessageUtils.toComponentNoItalic(
-                            rankBadge + " &#7DD3FC&l" + clan.getName() + " &#94A3B8[" + clan.getTag() + "]"));
+                    skullMeta.setDisplayName(MessageUtils.toLegacy(MessageUtils.toComponentNoItalic(
+                            rankBadge + " &#7DD3FC&l" + clan.getName() + " &#94A3B8[" + clan.getTag() + "]")));
                     List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
                     lore.add(MessageUtils.toComponentNoItalic("&#94A3B8━━━━━━━━━━━━━━━━━━━━━━━━━━━━"));
                     String leaderLabel = lang.equalsIgnoreCase("es") ? "Líder: " : "Leader: ";
@@ -891,7 +852,7 @@ public class MenuBuilder {
                             .toComponentNoItalic("&#94A3B8▪ &#94A3B8" + membersLabel + "&#7DD3FC" + onlineCount
                                     + "&#94A3B8/&#FFFFFF" + clan.getMemberCount()));
                     lore.add(MessageUtils.toComponentNoItalic("&#94A3B8━━━━━━━━━━━━━━━━━━━━━━━━━━━━"));
-                    skullMeta.lore(lore);
+                    skullMeta.setLore(lore.stream().map(MessageUtils::toLegacy).toList());
                 }
 
                 head.setItemMeta(skullMeta);
@@ -913,7 +874,7 @@ public class MenuBuilder {
             ClanMenuHolder holder, String menuId) {
         String materialName = itemConfig.getString("material", "STONE");
         Material material = Material.matchMaterial(materialName);
-        if (material == null) {
+        if (material == null || !material.isItem() || material.isAir()) {
             material = Material.STONE;
         }
 
@@ -926,7 +887,7 @@ public class MenuBuilder {
 
         String name = itemConfig.getString("name", "");
         String processedName = replacePlaceholders(name, player, clan, page, holder);
-        meta.displayName(MessageUtils.toComponentNoItalic(processedName));
+        meta.setDisplayName(MessageUtils.toLegacy(MessageUtils.toComponentNoItalic(processedName)));
 
         List<String> lore = itemConfig.getStringList("lore");
         if (lore != null && !lore.isEmpty()) {
@@ -935,7 +896,7 @@ public class MenuBuilder {
                 String processedLine = replacePlaceholders(line, player, clan, page, holder);
                 loreComponents.add(MessageUtils.toComponentNoItalic(processedLine));
             }
-            meta.lore(loreComponents);
+            meta.setLore(loreComponents.stream().map(MessageUtils::toLegacy).toList());
         }
 
         if (material == Material.PLAYER_HEAD && meta instanceof SkullMeta skullMeta) {
@@ -946,19 +907,19 @@ public class MenuBuilder {
                 String rawOwner = owner.trim();
                 if (rawOwner.equalsIgnoreCase("%player%") || rawOwner.equalsIgnoreCase("{player}")
                         || rawOwner.equalsIgnoreCase("self") || rawOwner.equalsIgnoreCase(player.getName())) {
-                    skullMeta.setPlayerProfile(player.getPlayerProfile());
+                    skullMeta.setOwningPlayer(player);
                 } else if (rawOwner.equalsIgnoreCase("%clan_leader%") || rawOwner.equalsIgnoreCase("{clan_leader}")) {
                     if (clan != null && clan.getOwner() != null) {
                         OfflinePlayer leader = Bukkit.getOfflinePlayer(clan.getOwner());
                         setSkullOwner(skullMeta, clan.getOwner(), leader.getName());
                     } else {
-                        skullMeta.setPlayerProfile(player.getPlayerProfile());
+                        skullMeta.setOwningPlayer(player);
                     }
                 } else {
                     String resolved = replacePlaceholders(rawOwner, player, clan, page, holder);
                     Player resolvedOnline = Bukkit.getPlayer(resolved);
                     if (resolvedOnline != null) {
-                        skullMeta.setPlayerProfile(resolvedOnline.getPlayerProfile());
+                        skullMeta.setOwningPlayer(resolvedOnline);
                     } else {
                         UUID resolvedUuid = null;
                         try {
@@ -969,11 +930,9 @@ public class MenuBuilder {
                     }
                 }
             } else if (base64 != null && !base64.trim().isEmpty()) {
-                PlayerProfile profile = Bukkit.createProfile(UUID.randomUUID());
-                profile.setProperty(new ProfileProperty("textures", base64));
-                skullMeta.setPlayerProfile(profile);
+                applyTexture(skullMeta, base64);
             } else {
-                skullMeta.setPlayerProfile(player.getPlayerProfile());
+                skullMeta.setOwningPlayer(player);
             }
         }
 
@@ -982,19 +941,37 @@ public class MenuBuilder {
             meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         }
 
-        if (itemConfig.contains("custom_model_data")) {
-            org.bukkit.inventory.meta.components.CustomModelDataComponent component = meta
-                    .getCustomModelDataComponent();
-            component.setFloats(java.util.List.of((float) itemConfig.getInt("custom_model_data")));
-            meta.setCustomModelDataComponent(component);
+        if (itemConfig.isInt("custom_model_data")) {
+            // The integer setter also maps to a single float on component-based servers.
+            meta.setCustomModelData(itemConfig.getInt("custom_model_data"));
         }
 
         item.setItemMeta(meta);
         return item;
     }
 
+    private void applyTexture(SkullMeta meta, String encoded) {
+        try {
+            if (encoded.length() > 16384) return;
+            byte[] data = Base64.getDecoder().decode(encoded);
+            var json = com.google.gson.JsonParser.parseString(new String(data, java.nio.charset.StandardCharsets.UTF_8));
+            String value = json.getAsJsonObject().getAsJsonObject("textures").getAsJsonObject("SKIN").get("url").getAsString();
+            java.net.URI uri = java.net.URI.create(value);
+            if (!"textures.minecraft.net".equalsIgnoreCase(uri.getHost()) || !uri.getPath().matches("/texture/[a-fA-F0-9]+")
+                    || uri.getUserInfo() != null || uri.getPort() != -1 || uri.getQuery() != null || uri.getFragment() != null
+                    || !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) return;
+            PlayerProfile profile = Bukkit.createPlayerProfile(UUID.nameUUIDFromBytes(data));
+            PlayerTextures textures = profile.getTextures();
+            textures.setSkin(uri.toURL());
+            profile.setTextures(textures);
+            meta.setOwnerProfile(profile);
+        } catch (RuntimeException | java.net.MalformedURLException e) {
+            plugin.getLogger().fine("Invalid menu head texture: " + e.getClass().getSimpleName());
+        }
+    }
+
     public List<Integer> getSlotsFromConfig(ConfigurationSection itemConfig) {
-        List<Integer> slots = new ArrayList<>();
+        Set<Integer> slots = new LinkedHashSet<>();
         if (itemConfig.contains("slots")) {
             if (itemConfig.isList("slots")) {
                 slots.addAll(itemConfig.getIntegerList("slots"));
@@ -1003,10 +980,11 @@ public class MenuBuilder {
                 for (String part : rawSlots.split(",")) {
                     part = part.trim();
                     if (part.contains("-")) {
-                        String[] range = part.split("-");
+                        String[] range = part.split("-", -1);
+                        if (range.length != 2) continue;
                         try {
-                            int start = Integer.parseInt(range[0].trim());
-                            int end = Integer.parseInt(range[1].trim());
+                            int start = Math.max(0, Integer.parseInt(range[0].trim()));
+                            int end = Math.min(53, Integer.parseInt(range[1].trim()));
                             for (int s = start; s <= end; s++) {
                                 slots.add(s);
                             }
@@ -1023,7 +1001,7 @@ public class MenuBuilder {
         } else if (itemConfig.contains("slot")) {
             slots.add(itemConfig.getInt("slot", 0));
         }
-        return slots;
+        return slots.stream().filter(slot -> slot >= 0 && slot < 54).toList();
     }
 
     public String replacePlaceholders(String text, Player player, Clan clan) {
@@ -1038,39 +1016,42 @@ public class MenuBuilder {
         if (text == null)
             return "";
 
+        if (!text.contains("%") && !text.contains("{")) return text;
         String playerName = player.getName();
         text = text.replace("%player%", playerName).replace("{player}", playerName);
 
-        int totalClans = getVisibleClansFor(player).size();
-        FileConfiguration menusConfig = plugin.getMainConfigManager().getMenusConfig();
-        List<Integer> clanSlots = menusConfig != null ? menusConfig.getIntegerList("menus.clan_list.clan_slots") : null;
-        int itemsPerPage = (clanSlots != null && !clanSlots.isEmpty()) ? clanSlots.size() : 21;
-        int maxPages = Math.max(1, (int) Math.ceil((double) totalClans / itemsPerPage));
+        if (text.contains("page") || text.contains("total_clans")) {
+            int totalClans = getVisibleClansFor(player).size();
+            FileConfiguration menusConfig = plugin.getMainConfigManager().getMenusConfig();
+            List<Integer> clanSlots = menusConfig != null ? menusConfig.getIntegerList("menus.clan_list.clan_slots") : null;
+            int itemsPerPage = (clanSlots != null && !clanSlots.isEmpty()) ? clanSlots.size() : 21;
+            int maxPages = Math.max(1, (int) Math.ceil((double) totalClans / itemsPerPage));
 
-        if (holder != null && holder.getMenuId().equalsIgnoreCase("members")) {
-            List<Integer> memberSlots = menusConfig != null ? menusConfig.getIntegerList("menus.members.member_slots")
-                    : null;
-            int memItemsPerPage = (memberSlots != null && !memberSlots.isEmpty()) ? memberSlots.size() : 21;
-            int totalMembers = clan != null ? clan.getMemberCount() : 0;
-            maxPages = Math.max(1, (int) Math.ceil((double) totalMembers / memItemsPerPage));
-        } else if (holder != null
-                && (holder.getMenuId().equalsIgnoreCase("top") || holder.getMenuId().equalsIgnoreCase("clan_top"))) {
-            List<Integer> topSlots = menusConfig != null
-                    ? menusConfig.getIntegerList("menus." + holder.getMenuId() + ".top_slots")
-                    : null;
-            int topItemsPerPage = (topSlots != null && !topSlots.isEmpty()) ? topSlots.size() : 21;
-            int totalTop = plugin.getClanManager().getTopClans(holder.getTopSortType()).size();
-            maxPages = Math.max(1, (int) Math.ceil((double) totalTop / topItemsPerPage));
+            if (holder != null && holder.getMenuId().equalsIgnoreCase("members")) {
+                List<Integer> memberSlots = menusConfig != null ? menusConfig.getIntegerList("menus.members.member_slots")
+                        : null;
+                int memItemsPerPage = (memberSlots != null && !memberSlots.isEmpty()) ? memberSlots.size() : 21;
+                int totalMembers = clan != null ? clan.getMemberCount() : 0;
+                maxPages = Math.max(1, (int) Math.ceil((double) totalMembers / memItemsPerPage));
+            } else if (holder != null
+                    && (holder.getMenuId().equalsIgnoreCase("top") || holder.getMenuId().equalsIgnoreCase("clan_top"))) {
+                List<Integer> topSlots = menusConfig != null
+                        ? menusConfig.getIntegerList("menus." + holder.getMenuId() + ".top_slots")
+                        : null;
+                int topItemsPerPage = (topSlots != null && !topSlots.isEmpty()) ? topSlots.size() : 21;
+                int totalTop = plugin.getClanManager().getTopClans(holder.getTopSortType()).size();
+                maxPages = Math.max(1, (int) Math.ceil((double) totalTop / topItemsPerPage));
+            }
+
+            int displayPage = Math.min(Math.max(0, page), maxPages - 1) + 1;
+
+            text = text.replace("%page%", String.valueOf(displayPage))
+                    .replace("{page}", String.valueOf(displayPage))
+                    .replace("%max_pages%", String.valueOf(maxPages))
+                    .replace("{max_pages}", String.valueOf(maxPages))
+                    .replace("%total_clans%", String.valueOf(totalClans))
+                    .replace("{total_clans}", String.valueOf(totalClans));
         }
-
-        int displayPage = Math.min(Math.max(0, page), maxPages - 1) + 1;
-
-        text = text.replace("%page%", String.valueOf(displayPage))
-                .replace("{page}", String.valueOf(displayPage))
-                .replace("%max_pages%", String.valueOf(maxPages))
-                .replace("{max_pages}", String.valueOf(maxPages))
-                .replace("%total_clans%", String.valueOf(totalClans))
-                .replace("{total_clans}", String.valueOf(totalClans));
 
         String lang = plugin.getMainConfigManager().getSelectedLanguage();
         org.zkaleejoo.managers.PlaceholderManager pm = plugin.getPlaceholderManager();
@@ -1249,10 +1230,11 @@ public class MenuBuilder {
             }
         }
 
-        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+        if (text.indexOf('%') >= 0 && Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             try {
                 text = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, text);
-            } catch (Exception ignored) {
+            } catch (RuntimeException | LinkageError unavailable) {
+                plugin.getLogger().log(java.util.logging.Level.FINE, "PlaceholderAPI could not expand menu text", unavailable);
             }
         }
 
