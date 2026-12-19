@@ -31,9 +31,6 @@ public class MainConfigManager {
     private String msgConsole;
     private String helpTitle;
     private List<String> helpLines;
-    private String msgUpdateAvailable;
-    private String msgUpdateCurrent;
-    private String msgUpdateDownload;
 
     private int homeWarmupSeconds;
     private int homeCooldownSeconds;
@@ -98,9 +95,6 @@ public class MainConfigManager {
         if (helpLines == null || helpLines.isEmpty()) {
             helpLines = Arrays.asList("&a/clan help", "&a/clan create <name>", "&a/clan invite <player>");
         }
-        msgUpdateAvailable = lang.getString("messages.update-available", "&eNew version: {version}");
-        msgUpdateCurrent = lang.getString("messages.update-current", "&7Current: {version}");
-        msgUpdateDownload = lang.getString("messages.update-download", "&eDownload it!");
 
         homeWarmupSeconds = config.getInt("homes.warmup-seconds", 3);
         homeCooldownSeconds = config.getInt("homes.cooldown-seconds", 300);
@@ -189,18 +183,6 @@ public class MainConfigManager {
 
     public List<String> getHelpLines() {
         return helpLines;
-    }
-
-    public String getMsgUpdateAvailable() {
-        return msgUpdateAvailable;
-    }
-
-    public String getMsgUpdateCurrent() {
-        return msgUpdateCurrent;
-    }
-
-    public String getMsgUpdateDownload() {
-        return msgUpdateDownload;
     }
 
     public String getSelectedLanguage() {

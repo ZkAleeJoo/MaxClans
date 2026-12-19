@@ -15,9 +15,6 @@ messages:
   command-help-title: '&#94A3B8&m---------------- &#7DD3FC&lMaxClans v{version} &#94A3B8&m----------------'
   command-help-list:
     - '&#7DD3FC> https://github.com/ZkAleeJoo/MaxClans/blob/main/README.md' 
-  update-available: '&eA new version is available! (&b{version}&e)'
-  update-current: '&7Your current version: &c{version}'
-  update-download: '&eDownload it to get improvements and fixes.'
   usage-chat: '&cUsage: /c <message>'
   usage-chat-clan: '&cUsage: /clan chat <message>'
   usage-invite: '&cUsage: /clan invite <player>'
